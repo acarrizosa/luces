@@ -1,0 +1,1569 @@
+---
+title: "El costo de la granizada, el temporal y la crecida de 2026"
+subtitle: "PIB diario de los 263 distritos de Paraguay, estimado con luces nocturnas"
+author: Andrés Carrizosa
+lang: es
+format:
+     html:
+          embed-resources: true
+          toc: true
+          toc-depth: 3
+          number-sections: true
+          code-fold: show
+          code-tools: true
+          fig-format: png
+          fig-dpi: 170
+date: today
+echo: false
+warning: false
+---
+
+# Propósito
+
+Entre octubre y diciembre de 2026, Paraguay pasó por una granizada (3 de octubre), un temporal de viento (8 de diciembre) y una crecida del río Paraguay que sigue en curso. Este documento usa luces nocturnas para estimar cuánto PIB se perdió con cada evento, día por día, y en qué distritos se concentró la pérdida.
+
+La luz que emite una ciudad crece con su actividad económica y cae cuando hay cortes de electricidad, comercios cerrados o barrios evacuados. El punto de partida es el PIB de cada distrito en septiembre de 2026, estimado en `pib_luces.qmd`. Desde ahí, la luz de cada noche, comparada con la que se esperaría sin los eventos, indica cuánto se apartó la economía de lo habitual.
+
+La luz no ve todo. Las cosechas, el ganado, las viviendas y los caminos perdidos casi no la cambian, así que de la crecida se estima aquí solo una parte del costo.
+
+```{python}
+#| label: setup
+#| code-summary: "Librerías, rutas y funciones auxiliares"
+import json
+import warnings
+from collections import defaultdict
+from pathlib import Path
+
+import matplotlib.dates as mdates
+import matplotlib.patheffects as pe
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from matplotlib.collections import LineCollection
+from matplotlib.colors import LinearSegmentedColormap, ListedColormap, LogNorm, Normalize, TwoSlopeNorm
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch, Rectangle
+from scipy import ndimage
+
+warnings.filterwarnings("ignore", category=RuntimeWarning)  # medias de noches sin dato
+np.set_printoptions(legacy="1.25")                           # en el texto, 224 y no np.int64(224)
+DATA = Path("0_data")
+LUCES, CLIMA, OUT = DATA / "luces", DATA / "clima", DATA / "procesados"
+RES = 240              # píxeles por grado: 15 segundos de arco
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+         "septiembre", "octubre", "noviembre", "diciembre"]
+EPSILON = [0.3, 0.65, 1.0]   # elasticidad del PIB a la luz: principal, intermedia y máxima
+Z90 = 1.645                  # intervalo del 90 %
+
+
+def num(x, d=1) -> str:
+    """Número con el formato paraguayo: 1.234,5."""
+    x = round(float(x), d) + 0.0           # + 0.0: que un cero negativo no salga como "−0"
+    return f"{x:,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".").replace("-", "−")
+
+
+def lista(x) -> str:
+    """['a', 'b', 'c'] -> 'a, b y c'."""
+    x = list(x)
+    return ", ".join(x[:-1]) + (" e " if x[-1][0] in "IiÍí" else " y ") + x[-1] if len(x) > 1 else x[0]
+
+
+def fecha(f) -> str:
+    """'2026-12-10' -> '10 de diciembre'."""
+    f = pd.Timestamp(f)
+    return f"{f.day} de {MESES[f.month - 1]}"
+
+
+def tabla(df, digits=1, enteros=()):
+    """Muestra una tabla sin el índice, con los decimales redondeados (formato 1.234,56)."""
+    formato = {c: (lambda v, d=0 if c in enteros else digits: "–" if pd.isna(v) else num(v, d))
+               for c in df.select_dtypes("number").columns}
+    return df.style.format(formato, na_rep="–").hide(axis="index")
+```
+
+```{python}
+#| label: datos
+#| code-summary: "Leer los distritos, su PIB y la luz de cada noche"
+z = np.load(LUCES / "distritos_15s.npz")
+ids, r0, c0 = z["ids"], int(z["r0"]), int(z["c0"])
+dentro = ids > 0
+EXTENT = (-180 + c0 / RES, -180 + (c0 + ids.shape[1]) / RES, 90 - (r0 + ids.shape[0]) / RES, 90 - r0 / RES)
+dist = pd.DataFrame({"pcode_ine": z["pcode"], "dep_pcode": z["dep_pcode"]}).merge(
+    pd.read_csv(OUT / "pib_municipal_luces_2021_2026.csv",
+                usecols=["dep_cod", "dis_cod", "departamento_ine", "distrito_ine", "pcode_ine", "area_km2",
+                         "pib_usd_2026_09"]),
+    on="pcode_ine", how="left", validate="one_to_one")
+assert dist["pib_usd_2026_09"].notna().all(), "hay distritos sin PIB"
+N = len(dist)
+NOMBRE = dist["distrito_ine"].replace("Juan E. O'leary", "Juan E. O'Leary").to_numpy()
+DEP = dist["dep_pcode"].to_numpy()
+DEPS = dist.drop_duplicates("dep_pcode").set_index("dep_pcode")["departamento_ine"].sort_index()
+PIB_DIA = dist["pib_usd_2026_09"].to_numpy() / 365      # millones de dólares por día
+PAIS, METRO = np.ones(N, dtype=bool), np.isin(DEP, ["PY00", "PY11"])   # METRO: Asunción y Central
+
+f = np.load(LUCES / "luces_diarias_distritos.npz")
+FECHA, SAT = pd.to_datetime(f["fecha"]), f["satelite"]
+ANIO = FECHA.year.to_numpy()
+V3, E3, T3 = (f[k].astype(float) for k in ("vista", "esperada", "total"))  # [noche, distrito, zona]
+V, E, T = V3.sum(2), E3.sum(2), T3.sum(2)
+VISTO = E / T                               # parte de la luz del distrito que se vio esa noche
+VISTO_PAIS = E.sum(1) / T.sum(1)
+LOG = np.where((V > 0) & (E > 0), np.log(V / E), np.nan)   # luz vista / luz normal de los mismos píxeles
+ULTIMA = FECHA.max()
+NDIAS = 122                                 # del 1 de septiembre al 31 de diciembre
+
+
+def dia(x) -> int:
+    """'2026-12-10' -> número de día desde el 1 de septiembre."""
+    x = pd.Timestamp(x)
+    return (x - pd.Timestamp(x.year, 9, 1)).days
+
+
+DIA = np.array([dia(d) for d in FECHA])
+GRANIZO, TEMPORAL = dia("2026-10-04"), dia("2026-12-09")    # primer día después de cada tormenta
+# Noches comunes: las que no están afectadas por los eventos de 2026
+COMUN = ~((ANIO == 2026) & (((DIA >= GRANIZO) & (DIA <= GRANIZO + 4)) | (DIA >= TEMPORAL)))
+```
+
+```{python}
+#| label: epoca
+#| code-summary: "Cambio de la luz con la época del año"
+MIN_VISTO = 0.1    # una noche cuenta para un distrito si se vio al menos esta parte de su luz
+
+
+def f_error(v):
+    """Cuánto crece la varianza de una noche cuando el distrito se vio solo en parte."""
+    return 1 + 2 * (1 - v) / np.maximum(v, 1e-6)
+
+
+def razon(g):
+    """Luz vista / normal (log) y parte vista de un grupo de distritos, por noche."""
+    v, e, t = V[:, g].sum(1), E[:, g].sum(1), T[:, g].sum(1)
+    return np.where((v > 0) & (e > 0), np.log(v / e), np.nan), e / t
+
+
+QUINCENA = np.array([(d.month - 9) * 2 + (d.day > 15) for d in FECHA])
+CENTRO = np.array([7, 22, 37, 52.5, 68, 83, 98, 113.5])     # día central de cada quincena
+
+
+def epoca(anios) -> np.ndarray:
+    """Cambio de la luz con la época (log), por día y distrito, según esos años: la media de cada quincena en
+    el departamento, acercada a la del país cuando tiene pocas noches, y unida con rectas."""
+    def medias(g):
+        x, v = razon(g)
+        m, n = [], []
+        for a in anios:
+            w = np.where((v >= MIN_VISTO) & np.isfinite(x) & (ANIO == a) & COMUN, 1 / f_error(v), 0)
+            n.append(np.bincount(QUINCENA, w, 8))
+            m.append(np.where(n[-1] > 0, np.bincount(QUINCENA, np.nan_to_num(x) * w, 8) / np.maximum(n[-1], 1e-9), np.nan))
+        return np.nanmean(m, axis=0), np.sum(n, axis=0)
+
+    pais, _ = medias(PAIS)
+    s = np.zeros((NDIAS, N))
+    for d in DEPS.index:
+        m, n = medias(DEP == d)
+        m = np.where(np.isfinite(m), (n * np.nan_to_num(m) + 4 * pais) / (n + 4), pais)
+        ok = np.isfinite(m)
+        s[:, DEP == d] = np.interp(np.arange(NDIAS), CENTRO[ok], m[ok])[:, None]
+    return s
+
+
+# Cada temporada usa las otras: así las pruebas con 2024 y 2025 no se corrigen con sus propias noches
+EPOCA = {2024: epoca([2025]), 2025: epoca([2024]), 2026: epoca([2024, 2025])}
+ESTACION = np.stack([EPOCA[a][t] for a, t in zip(ANIO, DIA)])      # [noche, distrito]
+```
+
+```{python}
+#| label: nivel-local
+#| code-summary: "Modelo de nivel local: la luz de cada distrito, todos los días"
+def suavizar(y, R, Q, P0=0.15 ** 2):
+    """Filtro de Kalman y suavizador de Rauch-Tung-Striebel de un nivel que cambia de un día a otro con
+    varianza Q[t], para todos los distritos a la vez. y, R: [día, distrito], observación (NaN si no hay) y su
+    varianza. Devuelve el nivel, su varianza y el logaritmo de la verosimilitud."""
+    m, P, logv = np.zeros(y.shape[1]), np.full(y.shape[1], P0), np.zeros(y.shape[1])
+    mf, Pf, Pp = (np.empty_like(y) for _ in range(3))
+    for t in range(len(y)):
+        Pp[t] = P + (Q[t] if t else 0)
+        hay = np.isfinite(y[t])
+        S = Pp[t] + R[t]
+        K, sorpresa = np.where(hay, Pp[t] / S, 0), np.where(hay, y[t] - m, 0)
+        logv += np.where(hay, -0.5 * (np.log(S) + sorpresa ** 2 / S), 0)
+        m, P = m + K * sorpresa, (1 - K) * Pp[t]
+        mf[t], Pf[t] = m, P
+    ms, Ps = mf.copy(), Pf.copy()
+    for t in range(len(y) - 2, -1, -1):
+        J = Pf[t] / Pp[t + 1]
+        ms[t] = mf[t] + J * (ms[t + 1] - mf[t])
+        Ps[t] = Pf[t] + J ** 2 * (Ps[t + 1] - Pp[t + 1])
+    return ms, Ps, logv
+
+
+def por_dia(x, R, usar):
+    """Une las pasadas de los dos satélites en cada día, cada una con el peso de su precisión."""
+    p = np.where(np.isfinite(x) & np.isfinite(R), 1 / R, 0)
+    y, w = np.zeros((NDIAS, N)), np.zeros((NDIAS, N))
+    for k in np.nonzero(usar)[0]:
+        y[DIA[k]] += np.nan_to_num(x[k]) * p[k]
+        w[DIA[k]] += p[k]
+    con = np.where(w > 0, w, 1)
+    return np.where(w > 0, y / con, np.nan), np.where(w > 0, 1 / con, np.inf)
+
+
+# Parámetros por máxima verosimilitud, con los tramos sin eventos: Q0, cuánto cambia el nivel de un día a otro
+# (igual en todos los distritos), y SIGMA, el error de una noche en cada distrito visto por completo
+PROPIA = (VISTO >= MIN_VISTO) & np.isfinite(LOG)
+TRAMOS = [ANIO == 2024, ANIO == 2025, (ANIO == 2026) & (DIA > GRANIZO + 4) & (DIA < TEMPORAL)]
+GRILLA_Q, GRILLA_S = [0.007, 0.01, 0.015, 0.02, 0.03], np.geomspace(0.03, 0.5, 20)
+veros = np.zeros((len(GRILLA_Q), len(GRILLA_S), N))
+for a, q in enumerate(GRILLA_Q):
+    for b, s in enumerate(GRILLA_S):
+        R = np.where(PROPIA, s ** 2 * f_error(VISTO), np.nan)
+        for tramo in TRAMOS:
+            veros[a, b] += suavizar(*por_dia(LOG - ESTACION, R, tramo), np.full(NDIAS, q ** 2))[2]
+mejor = veros.max(1).sum(1).argmax()
+Q0, SIGMA = GRILLA_Q[mejor], GRILLA_S[veros[mejor].argmax(0)]
+```
+
+```{python}
+#| label: ajuste
+#| code-summary: "Nivel de luz de cada día de 2026"
+def observaciones(estacion=ESTACION, prestar=0.25):
+    """Desvío de la luz de cada distrito y noche respecto de la normal, y su varianza. Si el distrito no se vio,
+    toma la luz de la parte vista de su departamento, con un error adicional de desvío estándar `prestar`."""
+    x = np.where(PROPIA, LOG - estacion, np.nan)
+    R = np.where(PROPIA, SIGMA ** 2 * f_error(VISTO), np.nan)
+    for d in DEPS.index if prestar else []:
+        g = DEP == d
+        xd, vd = razon(g)
+        q = ((vd >= MIN_VISTO) & np.isfinite(xd))[:, None] & ~PROPIA & g
+        x = np.where(q, xd[:, None] - estacion, x)
+        R = np.where(q, ((0.6 * np.median(SIGMA[g])) ** 2 * f_error(vd) + prestar ** 2)[:, None], R)
+    return x, R
+
+
+def varianzas(saltos: dict, q=Q0, vuelta=0.20, crecida=0.03):
+    """Cuánto puede cambiar el nivel cada día. En `saltos`, cada día después de una tormenta -> cuántos días dura
+    la vuelta. Ese día el nivel cambia libremente; en los de la vuelta, con holgura; después de la última
+    tormenta, con la crecida en marcha, un poco más que en las semanas comunes."""
+    Q = np.full(NDIAS, q ** 2)
+    if max(saltos) >= TEMPORAL - 60:
+        Q[max(saltos):] = max(q, crecida) ** 2
+    for s, k in saltos.items():
+        Q[s + 1:s + k + 1] = vuelta ** 2
+        Q[s] = 1
+    return Q
+
+
+ANTES = 20                       # días previos que definen el nivel que traía cada distrito
+FIN = dia(ULTIMA)
+SALTOS = {GRANIZO: 4, TEMPORAL: 9}
+
+
+def previo(nivel, s):
+    """La mitad del desvío medio que cada distrito traía en los días previos a la tormenta."""
+    return 0.5 * nivel[s - ANTES:s].mean(0)
+
+
+X, R = observaciones()
+NIVEL, VARIANZA, _ = suavizar(*por_dia(X, R, ANIO == 2026), varianzas(SALTOS))
+PREVIO = {s: previo(NIVEL, s) for s in SALTOS}
+
+
+def perdida(nivel, b, eps):
+    """PIB perdido por día y distrito, en millones de dólares: el esperado menos el estimado."""
+    return PIB_DIA * (np.exp(eps * b) - np.exp(eps * nivel))
+```
+
+```{python}
+#| label: tormentas-ficticias
+#| code-summary: "Margen de error: las mismas cuentas con tormentas ficticias en 2024 y 2025"
+def ficticias(s_real, largo):
+    """Repite la estimación con una tormenta ficticia en cada fecha posible (cada dos días) de noviembre y
+    diciembre de 2024 y 2025, y solo con las noches que se vieron después de la tormenta real."""
+    rezagos = {int(t) - s_real for t in DIA[(ANIO == 2026) & (VISTO_PAIS >= 0.1)] if 0 <= t - s_real <= largo}
+    salida = []
+    for a in (2024, 2025):
+        for s in range(dia(f"{a}-10-16") + ANTES, NDIAS - largo, 2):
+            usar = (ANIO == a) & ((DIA < s) | np.isin(DIA - s, list(rezagos)))
+            n, p, _ = suavizar(*por_dia(X, R, usar), varianzas({s: SALTOS[s_real]}))
+            salida.append((n[s:s + largo + 1], p[s:s + largo + 1], previo(n, s)))
+    return tuple(np.stack(x) for x in zip(*salida))     # nivel y varianza [ficticia, día, distrito], previo
+
+
+FICTICIAS = {GRANIZO: ficticias(GRANIZO, 28), TEMPORAL: ficticias(TEMPORAL, FIN - TEMPORAL)}
+
+
+def perdida_total(g, ini, fin, eps=EPSILON[0]):
+    """PIB perdido por los distritos g entre dos fechas (millones de dólares) y su margen del 90 %."""
+    ini, fin = dia(ini), dia(fin)
+    s = max(x for x in SALTOS if x <= ini)
+    p = perdida(NIVEL[ini:fin + 1], PREVIO[s], eps)[:, g].sum()
+    n, _, b = FICTICIAS[s]
+    falsas = perdida(n[:, ini - s:fin - s + 1], b[:, None], eps)[:, :, g].sum((1, 2))
+    return p, Z90 * np.sqrt(np.mean(falsas ** 2))
+
+
+def luz(g, f):
+    """Luz de los distritos g en una fecha, en % de la esperada (promedio ponderado por el PIB), y su margen."""
+    t = dia(f)
+    s = max(x for x in SALTOS if x <= t)
+    w = PIB_DIA * g / PIB_DIA[g].sum()
+    n, _, b = FICTICIAS[s]
+    falsas = np.exp(n[:, t - s] - b) @ w - 1
+    return 100 * np.exp(NIVEL[t] - PREVIO[s]) @ w, 100 * Z90 * np.sqrt(np.mean(falsas ** 2))
+
+
+# Cada noche por separado, para los mapas y las tablas por fecha: lo que se vio, sin el modelo de nivel local
+UNIDAS = {a: por_dia(np.where(PROPIA, X, np.nan), np.where(PROPIA, R, np.nan), ANIO == a) for a in (2024, 2025, 2026)}
+
+
+def exceso_de_ruido() -> np.ndarray:
+    """Cuánto se aparta de lo esperado una noche común de noviembre y diciembre de 2024 y 2025, al cuadrado y en
+    relación con la varianza que le da el modelo. Por distrito, promediado con el del país."""
+    z2 = []
+    for a in (2024, 2025):
+        y, r = UNIDAS[a]
+        for t in range(dia(f"{a}-11-05"), NDIAS):
+            n, _, _ = suavizar(y[:t], r[:t], np.full(t, Q0 ** 2))        # solo con los días anteriores
+            z2.append((y[t] - 0.5 * n[-ANTES:].mean(0)) ** 2 / r[t])
+    return (np.nanmean(z2, 0) + np.nanmean(z2)) / 2
+
+
+EXCESO = exceso_de_ruido()
+
+
+def efecto(f):
+    """Cambio de la luz de cada distrito en una noche respecto de la esperada (log) y su margen del 90 %. NaN si no
+    se vio."""
+    t = dia(f)
+    s = max(x for x in SALTOS if x <= t)
+    y, r = UNIDAS[2026]
+    return y[t] - PREVIO[s], Z90 * np.sqrt(np.where(np.isfinite(y[t]), r[t], np.nan) * EXCESO)
+
+
+def pct(e):
+    """Cambio en logaritmos -> cambio en %."""
+    return 100 * (np.exp(e) - 1)
+```
+
+```{python}
+#| label: crecida
+#| code-summary: "La crecida: luz bajo el agua, distritos inundados y secos"
+p = np.load(LUCES / "luces_eventos_pixeles.npz")
+PX_DIS, PX_LUZ = p["distrito"].astype(int) - 1, np.nan_to_num(p["normal"])
+
+
+def bajo_agua(mapa) -> np.ndarray:
+    """Parte de la luz normal de cada distrito que sale de suelo inundado."""
+    return np.bincount(PX_DIS, PX_LUZ * p[mapa] / 4, N) / np.bincount(PX_DIS, PX_LUZ, N)
+
+
+PX_NORMAL = np.bincount(PX_DIS, PX_LUZ, N)              # luz normal de cada distrito
+AGUA22, AGUA29 = bajo_agua("agua_17_22"), bajo_agua("agua_23_29")
+AGUA = np.maximum(AGUA22, AGUA29)
+MOJADOS = (AGUA >= 0.02) & ~METRO       # distritos del interior con al menos 2 % de su luz bajo el agua
+SECOS = (AGUA < 0.002) & ~METRO
+
+
+def brecha(k) -> float:
+    """Noche k: luz de los distritos inundados respecto de los secos (log). Compara dentro de la misma noche,
+    así que no la afectan la bruma ni la luna, que oscurecen a todos por igual."""
+    w = np.where(PROPIA[k], np.sqrt(PIB_DIA) / f_error(VISTO[k]), 0)
+    if (w[MOJADOS] > 0).sum() < 8 or (w[SECOS] > 0).sum() < 20:
+        return np.nan
+    return np.subtract(*(np.average(np.nan_to_num(X[k, g]), weights=w[g]) for g in (MOJADOS, SECOS)))
+
+
+BRECHA = np.array([brecha(k) for k in range(len(FECHA))])
+VENTANAS = [("16–30 nov", "11-16", "11-30"), ("1–8 dic", "12-01", "12-08"), ("10 dic", "12-10", "12-10"),
+            ("16 dic", "12-16", "12-16"), ("17 dic", "12-17", "12-17"), ("18 dic", "12-18", "12-18"),
+            (f"19–{ULTIMA.day} dic", "12-19", f"12-{ULTIMA.day}")]
+
+
+def en_ventana(x, anio, ini, fin):
+    """Valores de x (uno por noche) en una ventana de fechas de un año, sin las noches sin dato."""
+    q = (ANIO == anio) & (DIA >= dia(f"{anio}-{ini}")) & (DIA <= dia(f"{anio}-{fin}")) & np.isfinite(x)
+    return x[q]
+
+
+brechas = pd.DataFrame({a: {n: en_ventana(BRECHA, a, i, f_).mean() if len(en_ventana(BRECHA, a, i, f_)) else np.nan
+                            for n, i, f_ in VENTANAS} for a in (2024, 2025, 2026)})
+ERROR_BRECHA = Z90 * np.sqrt(np.nanmean(brechas[[2024, 2025]].to_numpy() ** 2))
+
+
+def dentro_fuera(i) -> np.ndarray:
+    """Distrito i, por noche: luz del suelo inundado respecto de la del suelo seco del mismo distrito (log)."""
+    v1, e1, t1 = (a[:, i, 1:].sum(1) for a in (V3, E3, T3))
+    v0, e0, t0 = (a[:, i, 0] for a in (V3, E3, T3))
+    ok = (e1 >= 0.3 * t1) & (e0 >= 0.3 * t0) & (v1 > 0) & (v0 > 0)
+    return np.where(ok, np.log(v1 / e1) - np.log(v0 / e0), np.nan)
+
+
+def cambio_dentro(i, ini, fin):
+    """Cuánto cambió dentro_fuera en una ventana de diciembre de 2026 respecto de octubre-noviembre, y su error
+    estándar: lo que cambió en igual número de noches seguidas de fines de 2024 y 2025, cuando no hubo crecida."""
+    x = dentro_fuera(i)
+    base = {a: en_ventana(x, a, "10-09", "11-30").mean() for a in (2024, 2025, 2026)}
+    w = en_ventana(x, 2026, ini, fin)
+    if not len(w):
+        return np.nan, np.nan
+    falsas = []
+    for a in (2024, 2025):
+        o = en_ventana(x, a, "11-20", "12-31")
+        falsas += [o[j:j + len(w)].mean() - base[a] for j in range(len(o) - len(w) + 1)]
+    return w.mean() - base[2026], np.sqrt(np.mean(np.square(falsas)))
+
+
+def perdida_agua(eps=EPSILON[0]):
+    """PIB perdido por la crecida desde el 16 de diciembre (millones de dólares) y su margen del 90 %: en el interior,
+    la brecha con los distritos secos; en Asunción y Central, la del suelo inundado con el seco."""
+    dias = np.arange(dia("2026-12-16"), FIN + 1)
+    q = (ANIO == 2026) & (DIA >= dias[0]) & np.isfinite(BRECHA)
+    por_fecha = pd.Series(BRECHA[q]).groupby(DIA[q]).mean()
+    d = np.interp(dias, por_fecha.index, por_fecha)
+    total = PIB_DIA[MOJADOS].sum() * (1 - np.exp(eps * d)).sum()
+    margen2 = (eps * ERROR_BRECHA * PIB_DIA[MOJADOS].sum() * len(dias)) ** 2
+    for i in np.nonzero(METRO & (AGUA >= 0.01))[0]:
+        cambio, error = cambio_dentro(i, "12-16", "12-31")
+        total += PIB_DIA[i] * AGUA[i] * (1 - np.exp(eps * cambio)) * len(dias)
+        margen2 += (eps * Z90 * error * PIB_DIA[i] * AGUA[i] * len(dias)) ** 2
+    return total, np.sqrt(margen2)
+```
+
+```{python}
+#| label: otros-datos
+#| code-summary: "Río, familias afectadas, cortes de la ANDE"
+niveles = pd.read_csv(CLIMA / "niveles_rio.csv", parse_dates=["fecha"])
+rio = niveles[niveles["puerto"] == "Asunción"].set_index("fecha")["nivel_m"]
+BAJANTE = rio[rio.index >= "2026-11-01"]             # para el mínimo del que partió la crecida
+familias = pd.read_csv(CLIMA / "familias_afectadas.csv").set_index("departamento")
+ande = pd.read_csv(CLIMA / "cortes_ande.csv", parse_dates=["momento"])
+CLIENTES_METRO = ande["clientes_sin_luz"].iloc[0] / 0.80       # los 550.000 eran el 80 % de los clientes
+HORAS_ANDE = ((ande["momento"] - pd.Timestamp("2026-09-01")) / pd.Timedelta(days=1)).to_numpy()   # en días
+PASADA = 1.9 / 24                                              # hora media de las dos pasadas, 1:52
+
+
+def sin_servicio(f) -> float:
+    """Clientes de Asunción y Central sin electricidad a la hora de la imagen, en %, entre los dos informes más cercanos."""
+    return 100 * np.interp(dia(f) + PASADA, HORAS_ANDE, ande["clientes_sin_luz"]) / CLIENTES_METRO
+
+
+i_de = {n: i for i, n in enumerate(NOMBRE)}
+T9, T16, T17 = "2026-12-09", "2026-12-16", "2026-12-17"
+```
+
+```{python}
+#| label: cobertura
+#| code-summary: "Qué parte de la luz se vio cada noche de 2026"
+INICIO = dia("2026-09-15")
+ORDEN = sorted(DEPS.index, key=lambda d: -PIB_DIA[DEP == d].sum())     # departamentos, de mayor a menor PIB
+
+
+def visto(g) -> np.ndarray:
+    """Parte de la luz de los distritos g que se vio cada noche de 2026, en la mejor pasada (0 = todo nublado)."""
+    v = np.zeros(NDIAS)
+    np.maximum.at(v, DIA[ANIO == 2026], razon(g)[1][ANIO == 2026])
+    return v
+
+
+VISTO_DIA = visto(PAIS)
+```
+
+```{python}
+#| label: pib-diario
+#| code-summary: "PIB de cada día: estimado, esperado y su margen"
+ESPERADO = np.zeros((NDIAS, N))              # desvío que cada distrito habría mantenido sin los eventos
+for s in sorted(SALTOS):
+    ESPERADO[s:] = PREVIO[s]
+
+
+def pib_diario(g, eps=EPSILON[0]):
+    """PIB de cada día de los distritos g (millones de dólares): estimado, esperado sin los eventos y margen del
+    90 % (el de las tormentas ficticias, según cuántos días pasaron desde el último evento)."""
+    estimado, sin = ((PIB_DIA * np.exp(eps * x))[:, g].sum(1) for x in (NIVEL, ESPERADO))
+    margen = np.full(NDIAS, np.nan)
+    for s in sorted(SALTOS):
+        n, _, b = FICTICIAS[s]
+        falsas = perdida(n, b[:, None], eps)[:, :, g].sum(2)
+        rms = Z90 * np.sqrt(np.mean(falsas ** 2, 0))
+        if s == GRANIZO:
+            margen[:] = rms[10:].mean()      # días lejos de los eventos
+        largo = min(len(rms), NDIAS - s)
+        margen[s:s + largo] = rms[:largo]
+    return estimado, sin, margen
+```
+
+```{python}
+#| label: por-distrito
+#| code-summary: "Luz y pérdida de cada distrito después del temporal"
+T4, T8, T10, T13, T18 = "2026-10-04", "2026-10-08", "2026-12-10", "2026-12-13", "2026-12-18"
+
+
+def luz_distrito(f) -> np.ndarray:
+    """Luz de cada distrito en una noche, en % de la esperada; sin dato si el margen supera los 25 puntos."""
+    e, m = efecto(f)
+    v = 100 * np.exp(e)
+    return np.where(v * m <= 25, v, np.nan)
+
+
+def cayo(f) -> np.ndarray:
+    """Distritos cuya luz estuvo por debajo de la esperada en más que el margen de error."""
+    e, m = efecto(f)
+    return np.nan_to_num(e) < -np.nan_to_num(m, nan=np.inf)
+
+
+def perdida_distritos(ini, fin, eps=EPSILON[0]):
+    """PIB perdido por cada distrito entre dos fechas (millones de dólares) y su margen del 90 %."""
+    a, b = dia(ini), dia(fin)
+    s = max(x for x in SALTOS if x <= a)
+    n, _, previo_ = FICTICIAS[s]
+    falsas = perdida(n[:, a - s:b - s + 1], previo_[:, None], eps).sum(1)
+    return perdida(NIVEL[a:b + 1], PREVIO[s], eps).sum(0), Z90 * np.sqrt(np.mean(falsas ** 2, 0))
+
+
+LUZ_DIS = pd.DataFrame({f_: luz_distrito(f_) for f_ in ("2026-10-07", T8, T10, T13, T16, T17, T18)}, index=NOMBRE)
+TEMPORAL_DIS = perdida_distritos(T9, T16)[0]               # pérdida del temporal, por distrito
+PERDIDA, MARGEN = perdida_distritos(T9, ULTIMA)            # desde el temporal hasta la última imagen
+DIAS_LOCALES = PERDIDA / PIB_DIA
+```
+
+```{python}
+#| label: numeros
+#| code-summary: "Cifras del texto"
+PERIODOS = {"granizada": (T4, T8), "temporal": (T9, T16), "despues": (T17, ULTIMA), "todo": (T9, ULTIMA)}
+GRUPOS = {"país": PAIS, "metro": METRO, "interior": ~METRO}
+TOTAL = {(k, g, e): perdida_total(GRUPOS[g], *v, e) for k, v in PERIODOS.items() for g in GRUPOS for e in EPSILON}
+CRECIDA = {e: perdida_agua(e) for e in EPSILON}
+
+
+def mas_menos(x, d=0) -> str:
+    """(125.1, 32.2) -> '125 ± 32'."""
+    return f"{num(x[0], d)} ± {num(x[1], d)}"
+
+
+def mm(periodo, g="país", e=EPSILON[0]) -> str:
+    """PIB perdido en un período, en millones de dólares, con su margen."""
+    return mas_menos(TOTAL[periodo, g, e])
+
+
+def l(nombre, f) -> str:
+    """Luz de un distrito en una fecha, en % de la esperada."""
+    return num(LUZ_DIS.loc[nombre, f], 0)
+
+
+def caida(nombre, ini, fin) -> str:
+    """Caída de la luz del suelo inundado de un distrito respecto del seco, en %."""
+    return num(-pct(cambio_dentro(i_de[nombre], ini, fin)[0]), 0)
+
+
+PIB_PAIS = PIB_DIA.sum()
+NORTE = ["Concepción", "San Pedro", "Presidente Hayes"]
+top_interior = [f"{NOMBRE[i]} ({num(DIAS_LOCALES[i])} días)" for i in np.argsort(-DIAS_LOCALES)
+                if PERDIDA[i] > MARGEN[i] and not METRO[i]][:4]
+DIAS_TEMPORAL = dia(T16) - dia(T9) + 1
+```
+
+```{python}
+#| label: sensibilidad
+#| code-summary: "La pérdida del temporal con otras decisiones de método"
+NUEVE = ["Asunción", "Lambaré", "Fernando de la Mora", "San Lorenzo", "Mariano Roque Alonso", "Luque", "Ñemby", "Villa Elisa",
+         "San Antonio"]
+EN_NUEVE = METRO & np.isin(NOMBRE, NUEVE)
+
+
+def variante(estacion=ESTACION, prestar=0.25, q=Q0, vuelta=0.20, crecida=0.03, peso=0.5, metro_9=None):
+    """Pérdida del 9 al 16 de diciembre (elasticidad 0,3) con otras decisiones de método: país, y Asunción y Central."""
+    x, r = observaciones(estacion, prestar)
+    n, _, _ = suavizar(*por_dia(x, r, ANIO == 2026), varianzas(SALTOS, q, vuelta, crecida))
+    b = peso * n[TEMPORAL - ANTES:TEMPORAL].mean(0)
+    if metro_9:
+        n[TEMPORAL, METRO] = b[METRO] + np.log(metro_9)
+    por_dis = perdida(n[TEMPORAL:dia(T16) + 1], b, EPSILON[0]).sum(0)
+    return por_dis.sum(), por_dis[METRO].sum()
+
+
+VARIANTES = {"La del documento": {},
+             "Sin la corrección por época del año": {"estacion": 0 * ESTACION},
+             "Comparar con la luz normal, sin el desvío previo": {"peso": 0},
+             "Comparar con todo el desvío previo, no la mitad": {"peso": 1},
+             "Sin prestar la luz del departamento a los distritos no vistos": {"prestar": 0},
+             "Luz diaria más estable (la mitad de cambio por día)": {"q": Q0 / 2, "vuelta": 0.10, "crecida": 0.015},
+             "Luz diaria más variable (el doble de cambio por día)": {"q": 2 * Q0, "vuelta": 0.40, "crecida": 0.06},
+             "Asunción y Central con 20 % de su luz el 9 de diciembre": {"metro_9": 0.20}}
+sens = pd.DataFrame([(k, *variante(**o)) for k, o in VARIANTES.items()], columns=["Variante", "País", "Asunción y Central"])
+```
+
+```{python}
+#| label: figuras-funciones
+#| code-summary: "Colores y funciones para los mapas y las figuras"
+AZUL, NARANJA, VERDE = "#257de0", "#f47230", "#00b894"
+AZULES = ["#84b9f3", "#338ced", "#1b64be", "#0e3d7e"]           # de claro a oscuro, para fechas ordenadas
+TINTA, GRIS, REJILLA, EJE = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+plt.rcParams.update({
+    "font.size": 9, "axes.edgecolor": EJE, "axes.linewidth": 0.8, "axes.labelcolor": GRIS, "text.color": TINTA,
+    "axes.titlesize": 9.5, "axes.titlelocation": "left", "axes.titleweight": "bold", "axes.spines.top": False,
+    "axes.spines.right": False, "xtick.color": EJE, "ytick.color": EJE, "xtick.labelcolor": GRIS,
+    "ytick.labelcolor": GRIS, "grid.color": REJILLA, "grid.linewidth": 0.8, "axes.axisbelow": True,
+    "legend.frameon": False, "legend.fontsize": 8.5})
+HALO = [pe.withStroke(linewidth=2.2, foreground="white")]       # borde blanco de los rótulos sobre mapas
+
+
+def lineas_limites():
+    """Límites departamentales (con el borde nacional) y distritales, como líneas lon/lat."""
+    topo = json.loads((DATA / "geo" / "distritos_paraguay.topojson").read_text())
+    arcos = [np.asarray(a, dtype=float) for a in topo["arcs"]]
+    deps, usos = defaultdict(set), defaultdict(int)
+    for g in topo["objects"]["distritos"]["geometries"]:
+        for anillo in g["arcs"]:
+            for a in anillo:
+                k = a if a >= 0 else ~a
+                deps[k].add(g["properties"]["dep_ine"])
+                usos[k] += 1
+    dep = [arcos[k] for k in range(len(arcos)) if usos[k] == 1 or len(deps[k]) > 1]
+    dis = [arcos[k] for k in range(len(arcos)) if usos[k] > 1 and len(deps[k]) == 1]
+    return dep, dis
+
+
+LIN_DEP, LIN_DIS = lineas_limites()
+ASPECTO = 1 / np.cos(np.deg2rad(23.4))                  # para que un km mida lo mismo en ambos ejes
+GRAN_ASUNCION = (-57.76, -57.21, -25.61, -25.13)        # lon mín., lon máx., lat mín., lat máx.
+CMAP_DIV = LinearSegmentedColormap.from_list(
+    "div", ["#8c510a", "#d8b365", "#e5e5e5", "#5ab4ac", "#01665e"]).with_extremes(bad=(0, 0, 0, 0))
+NORM_DIV = TwoSlopeNorm(0, -80, 80)
+CORTOS = {"Fernando de la Mora": "Fernando\nde la Mora", "Mariano Roque Alonso": "Mariano R.\nAlonso",
+          "San Lorenzo": "San\nLorenzo", "San Antonio": "San\nAntonio", "Villa Elisa": "Villa\nElisa",
+          "J. Augusto Saldívar": "J. A.\nSaldívar"}
+
+
+def marco(ax, ventana=EXTENT, dep="#6b7280", dis="white", grosor=1.0):
+    """Límites, encuadre y proporciones de un mapa."""
+    ax.add_collection(LineCollection(LIN_DIS, colors=dis, linewidths=0.3 * grosor))
+    ax.add_collection(LineCollection(LIN_DEP, colors=dep, linewidths=0.6 * grosor))
+    ax.set_xlim(ventana[:2]); ax.set_ylim(ventana[2:]); ax.set_aspect(ASPECTO)
+    ax.set_xticks([]); ax.set_yticks([])
+    for s in ax.spines.values():
+        s.set_visible(ventana != EXTENT)
+        s.set_color(EJE)
+
+
+def recorte(ventana=EXTENT):
+    """Filas y columnas de la grilla que cubren una ventana, y los bordes de ese recorte en lon/lat."""
+    f0, f1 = (int(round((EXTENT[3] - v) * RES)) for v in (ventana[3], ventana[2]))
+    k0, k1 = (int(round((v - EXTENT[0]) * RES)) for v in ventana[:2])
+    f0, f1, k0, k1 = max(f0 - 2, 0), min(f1 + 2, ids.shape[0]), max(k0 - 2, 0), min(k1 + 2, ids.shape[1])
+    return np.s_[f0:f1, k0:k1], (EXTENT[0] + k0 / RES, EXTENT[0] + k1 / RES, EXTENT[3] - f1 / RES, EXTENT[3] - f0 / RES)
+
+
+def por_distrito(valores, corte=np.s_[:, :]) -> np.ndarray:
+    """Un valor por distrito -> imagen en la grilla de las luces."""
+    return np.r_[np.nan, np.asarray(valores, dtype=float)][ids[corte]]
+
+
+def imagen(ax, img, ventana, sin_dato, cmap=CMAP_DIV, norm=NORM_DIV):
+    """Dibuja un recorte de la grilla; los píxeles de `sin_dato` quedan rayados."""
+    _, bordes = recorte(ventana)
+    im = ax.imshow(img, extent=bordes, cmap=cmap, norm=norm, interpolation="nearest")
+    paso = max(img.shape[1] // 55, 3)
+    i, j = np.indices(img.shape)
+    ax.imshow(np.where(sin_dato & ((i + j) % paso < max(paso // 3, 1)), 1.0, np.nan), extent=bordes,
+              cmap=ListedColormap(["#c3c8cf"]), interpolation="nearest")
+    return im
+
+
+def mapa_cambio(ax, f, ventana=EXTENT, **k):
+    """Cambio de la luz de cada distrito en una fecha, en %. En gris, los cambios que no superan el margen de
+    error; rayados, los distritos que no se vieron."""
+    e, m = efecto(f)
+    img = por_distrito(np.where(np.isnan(e), np.nan, np.where(np.abs(e) > m, pct(e), 0)), recorte(ventana)[0])
+    im = imagen(ax, img, ventana, (ids[recorte(ventana)[0]] > 0) & np.isnan(img))
+    marco(ax, ventana, **k)
+    return im
+
+
+def rotular(ax, distritos, tam=6.8):
+    """Nombre de cada distrito en el centro de su parte visible en el mapa."""
+    corte, bordes = recorte((*ax.get_xlim(), *ax.get_ylim()))
+    for i in distritos:
+        y, x = ndimage.center_of_mass(ids[corte] == i + 1)
+        ax.text(bordes[0] + x / RES, bordes[3] - y / RES, CORTOS.get(NOMBRE[i], NOMBRE[i]), fontsize=tam,
+                ha="center", va="center", linespacing=0.9, path_effects=HALO, clip_on=True)
+
+
+def barra_cambio(fig, im, caja, rotulo="Cambio de la luz respecto de la esperada (%)"):
+    """Escala de color de los mapas de cambio."""
+    cb = fig.colorbar(im, cax=fig.add_axes(caja), orientation="horizontal", extend="both", ticks=[-80, -40, 0, 40, 80])
+    cb.ax.set_xticklabels(["−80", "−40", "0", "+40", "+80"], fontsize=8)
+    cb.set_label(rotulo, fontsize=8.5)
+    cb.outline.set_visible(False)
+
+
+def eje_fechas(ax, ini, fin):
+    """Eje horizontal en días desde el 1 de septiembre, con rótulos de fecha."""
+    marcas = [d for d in pd.date_range("2026-09-01", "2027-01-01") if d.day in (1, 15) and ini <= dia(d) <= fin + 3]
+    ax.set_xlim(ini - 0.5, fin + 0.5)
+    ax.set_xticks([dia(d) for d in marcas], [f"{d.day} {MESES[d.month - 1][:3]}" for d in marcas])
+```
+
+# Resultados principales
+
+La serie va del 15 de septiembre al `{python} fecha(ULTIMA)`, la última noche que NASA había publicado al escribir este documento. La @tbl-resumen reúne las pérdidas estimadas de cada período.
+
+```{python}
+#| label: tbl-resumen
+#| tbl-cap: "PIB perdido en cada período, en millones de dólares corrientes, con el margen de error del 90 %. La elasticidad es cuánto cae el PIB, en %, por cada 1 % de luz que se pierde; 0,3 es la principal."
+filas = [("Granizada", "4 al 8 de octubre", "granizada"), ("Temporal", "9 al 16 de diciembre", "temporal"),
+         ("Después del temporal, con la crecida", f"17 al {fecha(ULTIMA)}", "despues")]
+resumen = [{"Evento": a, "Días": b, **{f"Elasticidad {num(e, 2 if e == 0.65 else 1 if e < 1 else 0)}": mm(k, e=e) for e in EPSILON}}
+           for a, b, k in filas]
+resumen.append({"Evento": "Crecida: lo que se ve en la luz", "Días": f"16 al {fecha(ULTIMA)}",
+                **{f"Elasticidad {num(e, 2 if e == 0.65 else 1 if e < 1 else 0)}": mas_menos(CRECIDA[e], 1) for e in EPSILON}})
+tabla(pd.DataFrame(resumen))
+```
+
+- **El temporal fue el golpe más caro.** Entre el 9 y el 16 de diciembre se perdieron US$ `{python} mm("temporal")` millones, el `{python} num(100 * TOTAL["temporal", "país", 0.3][0] / (DIAS_TEMPORAL * PIB_PAIS), 0)` % del PIB de esos ocho días. En la primera noche visible, la del 10 de diciembre, Asunción y Central emitían el `{python} num(luz(METRO, T10)[0], 0)` % de su luz esperada y el resto del país, el `{python} num(luz(~METRO, T10)[0], 0)` %.
+- **La pérdida se concentró en Asunción y los distritos de su borde sur.** Asunción y Central suman el `{python} num(100 * TEMPORAL_DIS[METRO].sum() / TEMPORAL_DIS.sum(), 0)` % del total. En proporción a su economía, los más golpeados fueron Lambaré, Villa Elisa, San Antonio, Asunción y Ñemby, que perdieron entre uno y medio y dos días de su PIB. En el resto del país, las caídas más fuertes fueron las de Sapucái y Juan E. O'Leary.
+- **El este de Central se recuperó primero.** El 13 de diciembre Itauguá y Areguá ya habían recuperado más de dos tercios de la luz perdida; Asunción y Lambaré, menos de la mitad. El 17, todos los distritos de Central y la capital estaban entre el `{python} num(LUZ_DIS.loc[METRO, T17].min(), 0)` y el `{python} num(LUZ_DIS.loc[METRO, T17].max(), 0)` %.
+- **La granizada no dejó una pérdida que se pueda medir.** Hubo nubes hasta el 7 de octubre y para entonces la luz era la habitual. Un corte que haya empezado y terminado antes de esa noche no aparece.
+- **La crecida apaga la ribera, y eso pesa poco en el PIB nacional.** En el suelo inundado la luz cayó un tercio en Asunción, la mitad en Antequera y `{python} caida("Concepción", "12-19", "12-31")` % en Concepción. Hasta el `{python} fecha(ULTIMA)` eso equivale a unos US$ `{python} num(CRECIDA[0.3][0], 0)` millones, porque bajo el agua está el `{python} num(100 * (PIB_DIA * AGUA).sum() / PIB_PAIS)` % del PIB. El costo en el campo, los caminos y las viviendas queda afuera, y el río siguió subiendo después.
+- **El monto depende de la elasticidad.** Con la más alta, el temporal habría costado US$ `{python} mm("temporal", e=1.0)` millones. Las estimaciones publicadas del costo social del apagón van de US$ 156 a casi 600 millones y cuentan daños que no son PIB (@sec-otras).
+
+# Los tres eventos
+
+La @tbl-eventos resume lo que informaron la ANDE, el Gobierno y la prensa.
+
+| Evento | Qué pasó | Daños informados |
+|:---|:-----|:--------|
+| **Granizada**, 3 de octubre | Tormenta con granizo entre las 18:30 y las 23:20, en Gran Asunción y Alto Paraná | 61 alimentadores de 23 kV fuera de servicio, 57 de ellos repuestos a la mañana siguiente, día de las elecciones municipales ([ABC Color](https://www.abc.com.py/economia/2026/10/07/ande-se-prepara-para-nuevas-tormentas-con-hasta-40-cuadrillas-extras/)); unas 400 viviendas dañadas ([La Nación](https://www.lanacion.com.py/pais/2026/10/04/reportan-unas-400-viviendas-con-danos-tras-lluvias-y-granizos/)) |
+| **Temporal**, 8 de diciembre | Vientos de 100 a 120 km/h; 12 muertos ([ABC Diario](https://www.abcdiario.com.ar/mundo/2026/12/20/paraguay-en-emergencia-por-el-nino-24-muertos-34-593-familias-afectadas-y-el-rio-paraguay-al-borde-del-record-historico-85970.html)) | 550.000 clientes de la ANDE sin electricidad, el 80 % de los del área metropolitana, y entre 20 y 25 % de los del interior. El interior quedó repuesto el 10 de diciembre y los últimos reclamos, el 17 ([ABC Color](https://www.abc.com.py/economia/2026/12/18/ande-asegura-que-repuso-todos-los-reclamos-por-la-tormenta-del-812-pero-advierte-que-pueden-surgir-nuevos/)) |
+| **Crecida**, desde fines de noviembre | El río Paraguay pasó en Asunción de `{python} num(BAJANTE.min(), 2)` m el `{python} fecha(BAJANTE.idxmin())` a `{python} num(rio.iloc[-1], 2)` m el `{python} fecha(rio.index[-1])`, por encima del récord de 1983 (9,01 m) | 50.898 familias afectadas y 379 albergues al 29 de diciembre ([La Nación](https://www.lanacion.com.py/pais/2026/12/29/inundaciones-afectan-a-mas-de-50000-familias-y-el-rio-paraguay-rompe-record-en-asuncion/)). El Paraná había crecido antes: 1.091 familias evacuadas en Ayolas al 2 de noviembre ([ONU Paraguay](https://paraguay.un.org/es/327464-informe-n%C2%BA-2-paraguay-inundaciones-por-la-crecida-de-los-r%C3%ADos-parana-y-paraguay)) |
+
+: Qué pasó en cada evento {#tbl-eventos tbl-colwidths="[18,32,50]"}
+
+# Datos
+
+- **Luz.** Los productos diarios [VJ146A2](https://doi.org/10.5067/VIIRS/VJ146A2.002) (satélite NOAA-20) y [VJ246A2](https://doi.org/10.5067/VIIRS/VJ246A2.002) (NOAA-21) de NASA Black Marble, colección 2, con píxeles de unos 450 m. Suomi-NPP, el satélite de `pib_luces.qmd`, [dejó de funcionar](https://www.nesdis.noaa.gov/news/update-4-cessation-of-suomi-national-polar-orbiting-partnership-s-npp-data-users-november-02-2026-1540-utc-and-decommissioning-issued-november-2-2026-1800-utc) el 2 de noviembre de 2026. Se usan `{python} len(FECHA)` imágenes: `{python} (ANIO == 2026).sum()` de la temporada 2026 (desde el 1 de septiembre) y `{python} (ANIO < 2026).sum()` de las mismas fechas de 2024 y 2025, que sirven de comparación. Las de 2024 empiezan el 16 de octubre, porque [el humo de los incendios](https://www.abc.com.py/nacionales/2024/09/09/asuncion-amanece-con-una-muy-perjudicial-calidad-del-aire/) oscureció las anteriores.
+- **PIB.** El de cada distrito en septiembre de 2026, de `pib_municipal_luces_2021_2026.csv`, en dólares corrientes y dividido por 365. El del país es de US$ `{python} num(PIB_PAIS)` millones por día.
+- **Inundación.** El [mapa diario de inundación](https://doi.org/10.5067/VIIRS/VCDWD_L3_NRT.002) de NASA, de unos 230 m, del 17 al 29 de diciembre. No da valor bajo las nubes ni en terreno alto.
+- **Río.** Nivel diario en Asunción, de la Dirección de Meteorología e Hidrología, recopilado por [crecidas-paraguay](https://github.com/marcioadr88/crecidas-paraguay).
+- **Cortes y familias afectadas.** Cifras de la ANDE y del Gobierno publicadas en la prensa, con su enlace en `0_data/clima/`.
+
+# Metodología
+
+## Qué se compara cada noche {#sec-noche}
+
+Los golpes de pocos días se pierden en las imágenes mensuales (Skoufias, Strobl y Tveit, 2021). Las diarias sí muestran los apagones que dejan los ciclones y cuánto tardan en resolverse (Mo et al., 2025), así que aquí se trabaja noche por noche.
+
+Los satélites pasan hacia la 1:30 y las 2:10 de la madrugada, así que la imagen fechada el 10 de diciembre muestra la madrugada del 10. De cada imagen se usan solo los píxeles despejados cuya máscara de nubes es de alta calidad: en los demás, una nube fina que NASA no detectó puede quitar la mitad de la luz. La versión del producto con los huecos rellenados no sirve para este fin, porque bajo las nubes repite la última noche despejada y la noche siguiente a un temporal parecería normal.
+
+La luz vista en cada distrito se divide por la **luz normal** de esos mismos píxeles: la mediana de sus noches despejadas entre el 9 de octubre y el 30 de noviembre de 2026, ajustada por tres factores.
+
+- **El ángulo.** Desde cada ángulo se ve más o menos luz entre edificios y árboles. Los satélites repiten su recorrido cada 16 noches, y cada distrito tiene un factor por satélite y noche de ese ciclo.
+- **La luna.** NASA descuenta su luz, pero de más: con luna llena y alta, los distritos poco iluminados parecen entre 5 y 20 % más oscuros. El factor depende de la altura y la fase de la luna en cada pasada, calculadas con Meeus (1998) y Krisciunas y Schaefer (1991).
+- **La época del año.** El cambio de la luz de cada departamento entre septiembre y diciembre, según 2024 y 2025.
+
+La **luz esperada**, la que habría tenido el distrito sin el evento, es la normal más la mitad del desvío que traía en los `{python} ANTES` días anteriores. Es la regla que menos se equivocó en las pruebas del margen de error (@sec-margen).
+
+## De la luz al PIB
+
+El PIB de cada distrito $i$ en el día $t$ se calcula como
+
+$$
+Y_{i,t} = Y_i^{\text{sep. 2026}} \times \left(\frac{\text{luz}_{i,t}}{\text{luz normal}_{i,t}}\right)^{\varepsilon}
+$$
+
+donde $\varepsilon$ es la elasticidad: con 0,3, un distrito que pierde la mitad de su luz pierde el `{python} num(100 * (1 - 0.5 ** 0.3), 0)` % de su PIB de ese día; con 1, la mitad. El PIB perdido es la diferencia entre el que corresponde a la luz esperada y el que corresponde a la luz vista. No hay una elasticidad estimada para apagones de pocos días, así que los resultados se dan con tres valores (@tbl-elasticidad).
+
+| Elasticidad | De dónde sale |
+|:--|:--------|
+| **0,3**, principal | Cambios anuales del PIB y de la luz entre países, 1992–2008 (Henderson, Storeygard y Weil, 2012) |
+| **0,65** | Cambios trimestrales en países emergentes: 1 % más de PIB va con 1,55 % más de luz, es decir, 0,65 en el sentido inverso (Beyer, Hu y Yao, 2022) |
+| **1**, máxima | Diferencias de PIB entre los departamentos de Paraguay, casi proporcionales a su luz (0,89, con un intervalo de 0,69 a 1,10, en `pib_luces.qmd`) |
+
+: Elasticidades del PIB a la luz {#tbl-elasticidad tbl-colwidths="[20,80]"}
+
+## Las noches sin imagen
+
+Un modelo de nivel local (Durbin y Koopman, 2012), con filtro de Kalman y suavizado, estima la luz de cada distrito todos los días a partir de las noches que se vieron, antes y después, con más peso para las que mostraron más del distrito. En una semana común el nivel cambia muy poco de un día a otro (desvío estándar de `{python} num(100 * Q0)` %). El día siguiente a una tormenta puede saltar a cualquier valor, y en los días de la vuelta se mueve con holgura. Un distrito que no se vio toma la luz de la parte visible de su departamento, con más incertidumbre.
+
+El 9 de diciembre estuvo nublado en todo el país y toma casi el mismo nivel que el 10. Es un supuesto prudente: la ANDE contaba más del doble de clientes sin electricidad en la madrugada del 9 que en la del 10.
+
+Los mapas y las tablas por fecha no usan este modelo: muestran lo que se vio esa noche.
+
+## El margen de error {#sec-margen}
+
+Para saber cuánto se equivoca el método, se lo aplicó a tormentas ficticias: la misma cuenta en `{python} len(FICTICIAS[GRANIZO][0])` fechas (para la granizada) y `{python} len(FICTICIAS[TEMPORAL][0])` (para el temporal) de octubre a diciembre de 2024 y 2025, solo con las noches que se vieron después de la tormenta real. La pérdida que aparece en ellas es puro error (@fig-ficticias). El margen del 90 % es 1,645 veces su error cuadrático medio. No incluye la incertidumbre sobre la elasticidad.
+
+```{python}
+#| label: fig-ficticias
+#| fig-cap: "PIB perdido según el método en las tormentas ficticias (gris) y en los dos eventos reales (azul). La granizada no se distingue de una fecha cualquiera; el temporal, sí."
+def perdidas_ficticias(g, s, ini, fin, eps=EPSILON[0]) -> np.ndarray:
+    """PIB 'perdido' por los distritos g en cada tormenta ficticia, en los días ini..fin después de ella."""
+    n, _, b = FICTICIAS[s]
+    return perdida(n[:, ini:fin + 1], b[:, None], eps)[:, :, g].sum((1, 2))
+
+
+fig, ax = plt.subplots(figsize=(9, 2.4))
+for y, (s, a, b) in enumerate(((GRANIZO, T4, T8), (TEMPORAL, T9, T16))):
+    falsas = perdidas_ficticias(PAIS, s, 0, dia(b) - dia(a))
+    ax.plot(falsas, np.full(len(falsas), y), "o", color="#9a9a9a", alpha=0.55, markersize=7, markeredgecolor="white")
+    ax.plot(perdida_total(PAIS, a, b)[0], y, "o", color=AZUL, markersize=10, markeredgecolor="white")
+ax.axvline(0, color=GRIS, linewidth=0.9)
+ax.set_yticks([0, 1], ["Granizada,\n4 al 8 de octubre", "Temporal,\n9 al 16 de diciembre"])
+for et in ax.get_yticklabels():
+    et.set_color(TINTA)
+ax.set_ylim(1.5, -0.5); ax.grid(axis="x"); ax.tick_params(length=0); ax.spines["left"].set_visible(False)
+ax.set_xlabel("PIB perdido, millones de dólares (elasticidad 0,3)")
+ax.legend(handles=[Line2D([], [], marker="o", linestyle="", color="#9a9a9a", markersize=7, label="tormentas ficticias, 2024 y 2025"),
+                   Line2D([], [], marker="o", linestyle="", color=AZUL, markersize=9, label="evento real")],
+          loc="upper right", bbox_to_anchor=(1, 1.04))
+plt.show()
+```
+
+# Qué noches se vieron
+
+De las `{python} FIN - INICIO + 1` noches entre el 15 de septiembre y el `{python} fecha(ULTIMA)`, en `{python} (VISTO_DIA[INICIO:FIN + 1] >= 0.5).sum()` se vio al menos la mitad de la luz del país (@fig-calendario). Entre el 15 de noviembre y el 6 de diciembre casi no hubo noches despejadas. Desde el temporal hubo `{python} (VISTO_DIA[TEMPORAL:FIN + 1] >= 0.2).sum()` noches con al menos un quinto a la vista: `{python} lista(f"{(pd.Timestamp('2026-09-01') + pd.Timedelta(days=int(d))).day}" for d in np.nonzero(VISTO_DIA >= 0.2)[0] if d >= TEMPORAL)` de diciembre.
+
+```{python}
+#| label: fig-calendario
+#| fig-cap: "Parte de la luz de cada departamento que se vio cada noche, desde el 15 de septiembre. Si pasaron los dos satélites, se toma la mejor pasada. Blanco: nublado. Los departamentos van de mayor a menor PIB."
+visto_dep = np.stack([visto(DEP == d) for d in ORDEN])
+fig, ax = plt.subplots(figsize=(9, 4.4))
+im = ax.pcolormesh(np.arange(INICIO, FIN + 2) - 0.5, np.arange(len(ORDEN) + 1) - 0.5, 100 * visto_dep[:, INICIO:FIN + 1],
+                   cmap="Blues", vmin=0, vmax=100, edgecolors="white", linewidth=0.4)
+ax.set_yticks(range(len(ORDEN)), [DEPS[d] for d in ORDEN])
+ax.invert_yaxis(); eje_fechas(ax, INICIO, FIN); ax.tick_params(length=0)
+for s in ax.spines.values():
+    s.set_visible(False)
+for f_, texto in (("2026-10-03", "granizada, 3 oct"), ("2026-12-08", "temporal, 8 dic")):
+    ax.axvline(dia(f_) + 0.5, color=NARANJA, linewidth=1.6)
+    ax.text(dia(f_) + 0.5, -0.75, texto, fontsize=8.5, ha="center", va="bottom")
+cb = fig.colorbar(im, ax=ax, fraction=0.02, pad=0.015, ticks=[0, 25, 50, 75, 100])
+cb.set_label("% de la luz que se vio", fontsize=8.5); cb.outline.set_visible(False)
+fig.tight_layout()
+plt.show()
+```
+
+# El PIB de cada día
+
+```{python}
+#| label: deriva
+def deriva(a) -> float:
+    """Cambio de la luz del país entre el 10 de noviembre y el 8 de diciembre de un año, sin la época del año, en %."""
+    n = NIVEL if a == 2026 else suavizar(*por_dia(X, R, ANIO == a), np.full(NDIAS, Q0 ** 2))[0]
+    ini, fin = (np.exp(n[dia(f"{a}-{f_}")]) @ PIB_DIA for f_ in ("11-10", "12-08"))
+    return 100 * (fin / ini - 1)
+```
+
+Hasta el 8 de diciembre el PIB diario se mueve dentro del margen de error, también en los días de la granizada (@fig-pib-diario). Después del temporal cae a US$ `{python} num(pib_diario(PAIS)[0][dia(T9)], 0)` millones el 9 de diciembre y `{python} num(pib_diario(PAIS)[0][dia(T10)], 0)` el 10, un `{python} num(100 * (1 - pib_diario(PAIS)[0][dia(T10)] / pib_diario(PAIS)[1][dia(T10)]), 0)` % menos de lo esperado, y sube desde entonces hasta `{python} num(pib_diario(PAIS)[0][dia(T17)], 0)` el 17. No llega a volver del todo: hasta el `{python} fecha(ULTIMA)` sigue unos US$ `{python} num((pib_diario(PAIS)[1] - pib_diario(PAIS)[0])[dia(T18):FIN + 1].mean(), 0)` millones por día por debajo de lo esperado, apenas más que el margen (@tbl-diario).
+
+La baja lenta que se ve desde mediados de noviembre, de un `{python} num(-deriva(2026), 0)` % de la luz, está dentro de ese margen: en las mismas fechas de 2024 hubo una de `{python} num(-deriva(2024), 0)` % y en 2025, una subida de `{python} num(deriva(2025), 0)` %. La luz esperada descuenta la mitad de ese desvío, y por eso la línea punteada baja un escalón después del temporal (@sec-noche).
+
+```{python}
+#| label: fig-pib-diario
+#| fig-cap: "PIB estimado de Paraguay por día, en millones de dólares corrientes. La franja es el margen de error del 90 % de la línea azul. Abajo, cuánto del país se vio cada noche: donde no hay barra, el valor sale del modelo."
+def marcar_eventos(ax, y):
+    """Las dos tormentas, arriba de una figura con fechas."""
+    for f_, texto in (("2026-10-03", "granizada\n3 oct"), ("2026-12-08", "temporal\n8 dic")):
+        ax.axvline(dia(f_) + 0.5, color=NARANJA, linewidth=1.2, zorder=1)
+        ax.text(dia(f_) + 0.2, y, texto, fontsize=8.5, ha="right", va="top", linespacing=1.05)
+
+
+fig, (ax, ab) = plt.subplots(2, 1, figsize=(9, 5.4), height_ratios=[7, 1], sharex=True, gridspec_kw={"hspace": 0.07})
+t = np.arange(INICIO, FIN + 1)
+estimado, sin, margen = pib_diario(PAIS)
+ax.fill_between(t, (estimado - margen)[t], (estimado + margen)[t], color=AZUL, alpha=0.14, linewidth=0)
+ax.plot(t, sin[t], color=GRIS, linewidth=1.1, linestyle=(0, (4, 3)), label="Esperado sin los eventos")
+ax.plot(t, estimado[t], color=AZUL, linewidth=2, zorder=3, label="Estimado, elasticidad 0,3 (principal)")
+for eps, c in ((0.65, "#858585"), (1.0, "#b8b8b8")):
+    ax.plot(t, pib_diario(PAIS, eps)[0][t], color=c, linewidth=1.6, label=f"Estimado, elasticidad {num(eps, 2 if eps < 1 else 0)}")
+ax.set_ylim(100, 190); ax.grid(axis="y"); ax.set_ylabel("Millones de dólares por día"); ax.tick_params(length=0)
+marcar_eventos(ax, 189)
+alerta = max(dia(rio.index[rio >= 4.5][0]), INICIO)          # alerta amarilla de la Municipalidad de Asunción
+ax.plot([alerta - 0.4, FIN + 0.4], [103, 103], color=AZULES[3], linewidth=4, solid_capstyle="butt")
+ax.text(alerta - 1, 103, "crecida: río Paraguay sobre 4,50 m en Asunción", fontsize=8.5, ha="right", va="center")
+ax.legend(loc="lower left", bbox_to_anchor=(0.23, 0.1))
+ab.bar(t, 100 * VISTO_DIA[t], width=0.75, color="#9aa3ad"); ab.set_ylim(0, 100); ab.set_yticks([0, 100])
+ab.set_ylabel("% visto"); ab.tick_params(length=0)
+eje_fechas(ab, INICIO, FIN)
+plt.show()
+```
+
+```{python}
+#| label: tbl-diario
+#| tbl-cap: "PIB de cada día desde el temporal, en millones de dólares, con elasticidad 0,3 salvo en las dos últimas columnas. El PIB de un día es el ritmo anual dividido por 365: no distingue domingos ni feriados."
+filas = []
+for d in pd.date_range(T9, ULTIMA):
+    i, series = dia(d), {e: pib_diario(PAIS, e) for e in EPSILON}
+    est, sin, mar = (x[i] for x in series[EPSILON[0]])
+    filas.append({"Día": f"{d.day} dic", "% del país visto": 100 * VISTO_DIA[i], "PIB esperado": sin, "PIB estimado": est,
+                  "PIB perdido": sin - est, "±": mar,
+                  **{f"Perdido, elasticidad {num(e, 2 if e < 1 else 0)}": series[e][1][i] - series[e][0][i] for e in EPSILON[1:]}})
+tabla(pd.DataFrame(filas), enteros=("% del país visto",))
+```
+
+```{python}
+#| label: caida-departamentos
+otras = {}                                   # departamentos cuya caída del 10 de diciembre supera el margen, en % del PIB
+for d in ORDEN:
+    est, sin, mar = (x[dia(T10)] for x in pib_diario(DEP == d))
+    if sin - est > mar and d not in ("PY00", "PY11"):
+        otras[DEPS[d]] = 100 * (1 - est / sin)
+otras = dict(sorted(otras.items(), key=lambda x: -x[1]))
+```
+
+Tres cuartas partes de la pérdida del temporal son de Asunción y Central (@fig-departamentos). El 10 de diciembre la caída superó el margen en otros `{python} len(otras)` departamentos; las mayores fueron las de `{python} lista(f"{k} ({num(v, 0)} %)" for k, v in list(otras.items())[:3])`.
+
+```{python}
+#| label: fig-departamentos
+#| fig-cap: "PIB estimado de cada departamento por día, en % del esperado sin los eventos (elasticidad 0,3), con su margen de error del 90 %. Las líneas naranjas son la granizada y el temporal. Los departamentos van de mayor a menor PIB."
+fig, ejes = plt.subplots(6, 3, figsize=(9, 9.4), sharex=True, sharey=True, gridspec_kw={"hspace": 0.4, "wspace": 0.08})
+t = np.arange(INICIO, FIN + 1)
+for ax, d in zip(ejes.ravel(), ORDEN):
+    est, sin, mar = pib_diario(DEP == d)
+    ax.axhline(100, color=GRIS, linewidth=0.9, linestyle=(0, (4, 3)))
+    ax.fill_between(t, 100 * ((est - mar) / sin)[t], 100 * ((est + mar) / sin)[t], color=AZUL, alpha=0.14, linewidth=0)
+    ax.plot(t, 100 * (est / sin)[t], color=AZUL, linewidth=1.8)
+    for f_ in ("2026-10-03", "2026-12-08"):
+        ax.axvline(dia(f_) + 0.5, color=NARANJA, linewidth=0.9, zorder=1)
+    ax.set_title(DEPS[d], fontsize=9); ax.grid(axis="y"); ax.tick_params(length=0)
+    eje_fechas(ax, t[0], FIN)
+    ax.set_xticks([dia(f"2026-{m}-01") for m in (10, 11, 12)], ["1 oct", "1 nov", "1 dic"])
+plt.show()
+```
+
+La caída de Boquerón después del 3 de octubre no coincide con ningún corte informado. Sale de la noche del 6, a medias nublada, en la que Mariscal Estigarribia y Filadelfia tenían cerca de la mitad de su luz. Había una [alerta de tormentas](https://www.latribuna.com.py/nacionales/locales/2026/10/05/alerta-por-tormentas-severas-para-el-chaco-y-el-norte-de-la-region-oriental/) para la zona, y con una sola noche no se puede separar un apagón de una nube fina.
+
+# La granizada del 3 de octubre
+
+La primera imagen útil después de la granizada es la del 7 de octubre, tres días más tarde: las noches del 4, el 5 y el 6 estuvieron nubladas en casi todo el país. La luz ya era la habitual, `{python} mas_menos(luz(PAIS, "2026-10-07"))` % de la esperada el 7 y `{python} mas_menos(luz(PAIS, T8))` % el 8. Esa segunda noche se vieron `{python} np.isfinite(efecto(T8)[0]).sum()` distritos y `{python} cayo(T8).sum()` estaban por debajo del margen de error, menos que los que se esperan por azar (@fig-granizada).
+
+```{python}
+#| label: pixeles
+#| code-summary: "Mapas de la luz de cada píxel respecto de la normal"
+FILA, COLUMNA = p["fila"].astype(int), p["columna"].astype(int)
+
+
+def en_grilla(valores, corte=np.s_[:, :]) -> np.ndarray:
+    """Un valor por píxel iluminado -> recorte de la grilla (cero fuera de ellos)."""
+    g = np.zeros(ids.shape)
+    g[FILA, COLUMNA] = valores
+    return g[corte]
+
+
+def razon_pixeles(clave, corte) -> np.ndarray:
+    """Luz de una fecha respecto de la normal, en cambio %, promediada en bloques de 3 x 3 píxeles (1,4 km)."""
+    r = p[clave].astype(float)
+    ok = np.isfinite(r) & (PX_LUZ > 0)
+    a, b = (ndimage.convolve(en_grilla(np.where(ok, x, 0), corte), np.ones((3, 3)), mode="constant")
+            for x in (np.nan_to_num(r) * PX_LUZ, PX_LUZ))
+    return np.where((en_grilla(ok, corte) > 0) & (b > 0), 100 * (a / np.where(b > 0, b, 1) - 1), np.nan)
+
+
+MIN_LUZ = 5       # los mapas por píxel muestran los que tienen al menos esta luz normal: en los demás domina el ruido
+
+
+def mapa_pixeles(ax, f, ventana=GRAN_ASUNCION):
+    """Cambio de la luz píxel por píxel en una fecha. Rayado: suelo iluminado que no se vio."""
+    corte, _ = recorte(ventana)
+    img, claros = razon_pixeles(f"dia_{f}", corte), en_grilla(PX_LUZ, corte) >= MIN_LUZ
+    im = imagen(ax, np.where(claros, img, np.nan), ventana, claros & np.isnan(img))
+    marco(ax, ventana, dis="#8a929c", grosor=1.6)
+    return im
+```
+
+```{python}
+#| label: fig-granizada
+#| fig-cap: "Cambio de la luz respecto de la esperada después de la granizada. Izquierda: por distrito; en gris, los cambios que no superan el margen de error; rayados, los distritos que no se vieron. Derecha: píxel por píxel en el recuadro, promediado en 1,4 km, donde la luz normal supera 5 nW·cm⁻²·sr⁻¹."
+fig = plt.figure(figsize=(9.2, 4.6))
+ax = fig.add_axes((0.0, 0.14, 0.42, 0.78))
+im = mapa_cambio(ax, T8)
+ax.set_title("El país por distrito, 8 de octubre")
+x0, x1, y0, y1 = GRAN_ASUNCION
+ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, edgecolor=TINTA, linewidth=0.8))
+for k, f_ in enumerate(("2026-10-07", T8)):
+    ax = fig.add_axes((0.435 + 0.285 * k, 0.24, 0.275, 0.6))
+    mapa_pixeles(ax, f_)
+    ax.set_title(f"Gran Asunción, {fecha(f_)}")
+    if k == 0:
+        rotular(ax, [i_de["Luque"], i_de["Areguá"]], 8)
+barra_cambio(fig, im, (0.30, 0.09, 0.40, 0.022))
+plt.show()
+```
+
+Tampoco se distinguen los lugares con daños informados (@tbl-granizada). La excepción es Areguá, que el 7 de octubre tenía la mitad de su luz, igual que una parte de Luque. No fue la granizada: un [cortocircuito en la subestación de Luque](https://www.abc.com.py/economia/2026/10/07/ande-se-prepara-para-nuevas-tormentas-con-hasta-40-cuadrillas-extras/) dejó sin electricidad a gran parte de Luque y a una zona de Areguá entre las 21:58 del 6 de octubre y las 3:15 del 7. Los satélites pasaron en medio del corte, y a la noche siguiente la luz había vuelto.
+
+```{python}
+#| label: tbl-granizada
+#| tbl-cap: "Luz de los distritos con daños informados por la granizada, en % de la esperada, con su margen del 90 %. Informes: ABC Color (7 de octubre) y La Nación (4 de octubre)."
+INFORMES = {"Asunción": "alimentador pendiente el 4 de octubre", "Capiatá": "alimentador pendiente; de las más dañadas",
+            "Limpio": "alimentador pendiente el 4 de octubre", "Luque": "alimentador pendiente el 4 de octubre",
+            "Areguá": "viviendas dañadas", "San Lorenzo": "Villa del Maestro, sin electricidad hasta el 6",
+            "Ñacunday": "25 postes caídos (Alto Paraná)"}
+
+
+def con_margen(f, i) -> str:
+    """Luz de un distrito en una noche y su margen, en % de la esperada."""
+    e, m = (x[i] for x in efecto(f))
+    return mas_menos((100 * np.exp(e), 100 * np.exp(e) * m))
+
+
+tabla(pd.DataFrame([{"Distrito": n_, "Daño informado": texto, "Luz del 7 oct": con_margen("2026-10-07", i_de[n_]),
+                     "Luz del 8 oct": con_margen(T8, i_de[n_])} for n_, texto in INFORMES.items()]))
+```
+
+El método estima una pérdida de US$ `{python} mm("granizada")` millones entre el 4 y el 8 de octubre, es decir, ninguna que se pueda medir. Ese cálculo supone que lo que se vio el 7 vale para los tres días anteriores. Si hubo cortes que terminaron antes, su costo no está incluido. La ANDE informó 57 de los 61 alimentadores repuestos en la mañana del 4.
+
+# El temporal del 8 de diciembre
+
+## La primera noche visible
+
+El temporal terminó cerca de las 22:30 del 8 de diciembre. La primera imagen útil es la de la madrugada del 10, unas 28 horas después, con un tercio de la luz del país a la vista. Asunción y Central emitían `{python} mas_menos(luz(METRO, T10))` % de su luz esperada y el resto del país, `{python} mas_menos(luz(~METRO, T10))` %.
+
+Los distritos más oscuros fueron `{python} lista(f"{k} ({num(v, 0)} %)" for k, v in LUZ_DIS.loc[METRO, T10].nsmallest(5).items())`: la capital y los distritos que la siguen hacia el sur (@fig-temporal-mapa). Fuera de Asunción y Central, `{python} (cayo(T10) & ~METRO).sum()` de los `{python} (np.isfinite(efecto(T10)[0]) & ~METRO).sum()` distritos que se vieron estaban por debajo del margen de error; por azar serían unos `{python} num(0.05 * (np.isfinite(efecto(T10)[0]) & ~METRO).sum(), 0)`. Las mayores caídas fueron las de `{python} lista(f"{k} ({num(v, 0)} %)" for k, v in LUZ_DIS.loc[~METRO & cayo(T10), T10].nsmallest(4).items())`.
+
+```{python}
+#| label: fig-temporal-mapa
+#| fig-cap: "Cambio de la luz de cada distrito respecto de la esperada en la madrugada del 10 de diciembre. En gris, los cambios que no superan el margen de error; rayados, los distritos que no se vieron por las nubes."
+fig = plt.figure(figsize=(9.2, 5.5))
+ax = fig.add_axes((0.0, 0.13, 0.53, 0.83))
+im = mapa_cambio(ax, T10)
+ax.set_title("Paraguay")
+SUR = (-57.76, -57.21, -25.77, -25.13)
+ax.add_patch(Rectangle((SUR[0], SUR[2]), SUR[1] - SUR[0], SUR[3] - SUR[2], fill=False, edgecolor=TINTA, linewidth=0.8))
+ax = fig.add_axes((0.54, 0.13, 0.45, 0.83))
+mapa_cambio(ax, T10, SUR, grosor=2)
+ax.set_title("Asunción y Central")
+rotular(ax, np.nonzero(METRO)[0], 7)
+barra_cambio(fig, im, (0.30, 0.085, 0.40, 0.02))
+plt.show()
+```
+
+## Quién se recuperó primero
+
+Asunción y Central volvieron al `{python} mas_menos(luz(METRO, T13))` % de su luz esperada el 13 de diciembre, al `{python} mas_menos(luz(METRO, T16))` % el 16 y al `{python} mas_menos(luz(METRO, T17))` % el 17 (@fig-temporal-metro).
+
+```{python}
+#| label: fig-temporal-metro
+#| fig-cap: "Cambio de la luz respecto de la esperada en Gran Asunción, antes y después del temporal. Rayado: suelo iluminado que no se vio por las nubes. Mismo procesamiento que en la figura de la granizada."
+fig, ejes = plt.subplots(2, 3, figsize=(9.2, 6.6), gridspec_kw={"hspace": 0.12, "wspace": 0.03})
+fig.subplots_adjust(left=0.0, right=1.0, top=0.96, bottom=0.12)
+for ax, f_ in zip(ejes.ravel(), ("2026-12-08", T10, T13, T16, T17, T18)):
+    im = mapa_pixeles(ax, f_)
+    ax.set_title(fecha(f_) + (" (antes)" if f_.endswith("08") else ""))
+barra_cambio(fig, im, (0.30, 0.07, 0.40, 0.017))
+plt.show()
+```
+
+```{python}
+#| label: vuelta
+VUELTA = (100 * (LUZ_DIS[T13] - LUZ_DIS[T10]) / (100 - LUZ_DIS[T10]))[METRO].dropna()   # % de la luz perdida que volvió
+
+
+def v(*nombres) -> str:
+    return lista(f"{n_} ({num(VUELTA[n_], 0)} %)" for n_ in nombres)
+```
+
+El este de Central volvió antes que la capital. El 13 de diciembre ya había regresado la mayor parte de la luz perdida en `{python} v("Itauguá", "Areguá")` y cerca de la mitad en `{python} v("Luque", "San Antonio", "Ñemby")`; en `{python} v("Asunción", "Lambaré")`, bastante menos. En general, los distritos que más luz perdieron fueron los que más tardaron (@fig-recuperacion). El 16 esa diferencia se había cerrado: todos estaban entre `{python} num(LUZ_DIS.loc[METRO, T16].min(), 0)` y `{python} num(LUZ_DIS.loc[METRO, T16].max(), 0)` % de su luz esperada.
+
+```{python}
+#| label: fig-recuperacion
+#| fig-cap: "Luz de cada distrito en cuatro noches después del temporal, en % de la esperada. Derecha: los 20 distritos con la mayor caída del 10 de diciembre fuera de Asunción y Central. Se omiten los valores con un margen de error de más de 25 puntos, por eso faltan algunas fechas."
+FECHAS = [T10, T13, T16, T17]
+interior_peor = LUZ_DIS.loc[cayo(T10) & ~METRO, T10].nsmallest(20).index
+fig, ejes = plt.subplots(1, 2, figsize=(9.2, 5.9), sharex=True, gridspec_kw={"wspace": 0.66})
+for ax, nombres, titulo in ((ejes[0], LUZ_DIS[METRO].sort_values(T10).index, "Asunción y Central"),
+                            (ejes[1], interior_peor, "Resto del país: las 20 mayores caídas")):
+    for y, n_ in enumerate(nombres):
+        x = LUZ_DIS.loc[n_, FECHAS]
+        ax.plot([x.min(), x.max()], [y, y], color="#d4d4d4", linewidth=2, zorder=1, solid_capstyle="round")
+        ax.scatter(x, np.full(4, y), c=AZULES, s=42, edgecolors="white", linewidths=0.9, zorder=2)
+    ax.axvline(100, color=GRIS, linewidth=0.9, linestyle=(0, (4, 3)), zorder=0)
+    ax.set_yticks(range(len(nombres)), nombres); ax.invert_yaxis(); ax.set_title(titulo)
+    ax.grid(axis="x"); ax.tick_params(length=0); ax.set_xlim(0, 125); ax.set_xlabel("Luz, % de la esperada")
+    ax.spines["left"].set_visible(False)
+    for et in ax.get_yticklabels():
+        et.set_color(TINTA)
+fig.legend(handles=[Line2D([], [], marker="o", linestyle="", color=c, markersize=6.5, label=f"{dia(f_) - dia('2026-12-01') + 1} dic")
+                    for c, f_ in zip(AZULES, FECHAS)], loc="upper center", ncol=4, bbox_to_anchor=(0.5, 0.99))
+plt.show()
+```
+
+El 17 de diciembre quedaban `{python} cayo(T17).sum()` distritos por debajo del margen, varios de ellos ribereños (@fig-recuperacion-mapa). El 18 aparece un apagón nuevo en Cordillera: `{python} lista(f"{k} ({num(x, 0)} %)" for k, x in LUZ_DIS.loc[DEP == "PY03", T18].nsmallest(5).items())` tenían menos de la mitad de su luz, cuando la noche anterior los que se vieron tenían la habitual. No se encontró ningún informe de ese corte en la prensa. Tampoco hay imágenes posteriores de esos distritos, y el modelo los deja a oscuras hasta el `{python} fecha(ULTIMA)`; si la electricidad volvió antes, su pérdida está sobrestimada.
+
+```{python}
+#| label: fig-recuperacion-mapa
+#| fig-cap: "Cambio de la luz de cada distrito respecto de la esperada, nueve y diez días después del temporal. En gris, los cambios que no superan el margen de error; rayados, los distritos que no se vieron."
+fig, ejes = plt.subplots(1, 2, figsize=(9.2, 5.2))
+fig.subplots_adjust(left=0.0, right=1.0, top=0.95, bottom=0.12, wspace=0.02)
+for ax, f_ in zip(ejes, (T17, T18)):
+    im = mapa_cambio(ax, f_)
+    ax.set_title(fecha(f_))
+barra_cambio(fig, im, (0.30, 0.09, 0.40, 0.02))
+plt.show()
+```
+
+## Qué distritos perdieron más
+
+```{python}
+#| label: dias-temporal
+DIAS_T = TEMPORAL_DIS / PIB_DIA            # pérdida del temporal, en días del PIB de cada distrito
+```
+
+Asunción perdió US$ `{python} num(TEMPORAL_DIS[i_de["Asunción"]], 0)` millones, un tercio del total del país (@tbl-temporal). Medido en días de su propio PIB, el golpe fue mayor en `{python} lista(f"{NOMBRE[i]} ({num(DIAS_T[i])})" for i in np.argsort(-DIAS_T) if METRO[i] and DIAS_T[i] > DIAS_T[i_de["Asunción"]])` que en la capital (`{python} num(DIAS_T[i_de["Asunción"]])`). Las cifras de Alto Paraná son más inciertas, porque el departamento no se vio hasta el 13 de diciembre.
+
+```{python}
+#| label: tbl-temporal
+#| tbl-cap: "Los 20 distritos con la mayor pérdida del 9 al 16 de diciembre. Luz en % de la esperada; PIB perdido en millones de dólares, con elasticidad 0,3 y su margen del 90 %. Un día de PIB local es lo que el distrito produce en un día común."
+p1, m1 = perdida_distritos(T9, T16)
+temporal_dis = pd.DataFrame({
+    "Distrito": NOMBRE, "Departamento": dist["departamento_ine"], "Luz 10 dic": LUZ_DIS[T10].to_numpy(),
+    "Luz 13 dic": LUZ_DIS[T13].to_numpy(), "Luz 17 dic": LUZ_DIS[T17].to_numpy(), "PIB perdido": p1, "±": m1,
+    "Con elasticidad 1": perdida_distritos(T9, T16, 1.0)[0], "Días de PIB local": p1 / PIB_DIA})
+tabla(temporal_dis.nlargest(20, "PIB perdido"), enteros=("Luz 10 dic", "Luz 13 dic", "Luz 17 dic"))
+```
+
+## La luz y los clientes sin electricidad
+
+La luz tardó más en volver que el servicio, según las cifras de la ANDE (@fig-ande). En la madrugada del 10 faltaba el `{python} num(100 - luz(METRO, T10)[0], 0)` % de la luz de Asunción y Central, con el `{python} num(sin_servicio(T10), 0)` % de los clientes sin electricidad; en la del 13, el `{python} num(100 - luz(METRO, T13)[0], 0)` % contra el `{python} num(sin_servicio(T13), 0)` %. Es posible que la cuenta de clientes no refleje el alumbrado público apagado, los grandes usuarios que seguían cerrados ni los reclamos sin registrar.
+
+```{python}
+#| label: fig-ande
+#| fig-cap: "Parte de los clientes de la ANDE sin electricidad y parte de la luz esperada que faltaba, en Asunción y Central. Las barras son el margen de error del 90 %."
+fig, ax = plt.subplots(figsize=(9, 3.5))
+ax.plot(HORAS_ANDE, 100 * ande["clientes_sin_luz"] / CLIENTES_METRO, "o-", color="#8f8f8f", linewidth=1.6, markersize=5,
+        markeredgecolor="white", label="Clientes sin electricidad, según la ANDE")
+noches = [d for d in range(TEMPORAL, dia(T18) + 1) if visto(METRO)[d] >= 0.2]
+falta = np.array([luz(METRO, pd.Timestamp("2026-09-01") + pd.Timedelta(days=d)) for d in noches])
+ax.errorbar(np.array(noches) + PASADA, 100 - falta[:, 0], yerr=falta[:, 1], fmt="o", color=AZUL, markersize=7,
+            markeredgecolor="white", elinewidth=1.6, capsize=0, label="Luz que faltaba, vista desde el satélite")
+ax.set_ylim(0, 90); ax.set_xlim(TEMPORAL - 0.4, dia(T18) + 0.6); ax.grid(axis="y")
+ax.set_xticks(range(TEMPORAL, dia(T18) + 1), [f"{d - dia('2026-12-01') + 1} dic" for d in range(TEMPORAL, dia(T18) + 1)])
+ax.set_ylabel("% de Asunción y Central"); ax.tick_params(length=0); ax.legend(loc="upper right")
+plt.show()
+```
+
+# La crecida
+
+El río Paraguay subió sin pausa desde el `{python} fecha(BAJANTE.idxmin())`. En Asunción pasó la alerta amarilla de la Municipalidad el `{python} fecha(rio.index[rio >= 4.5][0])`, la roja el `{python} fecha(rio.index[rio >= 5.5][0])` (el día del temporal) y el récord de 1983 el `{python} fecha(rio.index[rio > 9.01][0])`, después de la última imagen (@fig-rio). La crecida no tiene un antes y un después como las tormentas, y su primera etapa se mezcla con la vuelta del temporal. Por eso se mide comparando, dentro de la misma noche, lugares inundados con lugares secos.
+
+```{python}
+#| label: fig-rio
+#| fig-cap: "Nivel del río Paraguay en Asunción, en metros. Las marcas de abajo son las noches con al menos un quinto de la luz del país a la vista. Fuente: elaboración propia con datos de [crecidas-paraguay](https://github.com/marcioadr88/crecidas-paraguay), que recopila los niveles diarios de la Dirección de Meteorología e Hidrología."
+fig, ax = plt.subplots(figsize=(9, 2.9))
+ini_, fin_ = dia("2026-11-01"), dia(rio.index.max())
+r_ = rio[rio.index >= "2026-11-01"]
+for nivel, texto in ((4.5, "alerta amarilla, 4,50"), (5.5, "alerta roja, 5,50"), (9.01, "récord de 1983, 9,01")):
+    ax.axhline(nivel, color="#a3a3a3", linewidth=0.8, zorder=0)
+    ax.text(ini_, nivel + 0.1, texto, fontsize=8, color=GRIS, va="bottom")
+ax.plot([dia(d) for d in r_.index], r_, color=AZUL, linewidth=2)
+ax.text(fin_ + 0.3, r_.iloc[-1], num(r_.iloc[-1], 2), fontsize=8.5, va="center")
+claras = [d for d in range(ini_, FIN + 1) if VISTO_DIA[d] >= 0.2]
+ax.plot(claras, np.full(len(claras), 0.35), "|", color=TINTA, markersize=9, markeredgewidth=1.6)
+ax.axvline(dia("2026-12-08") + 0.5, color=NARANJA, linewidth=1.2, zorder=0)
+ax.text(dia("2026-12-08") + 0.2, 10.3, "temporal", fontsize=8.5, ha="right", va="top")
+ax.axvline(FIN, color="#a3a3a3", linewidth=0.8, zorder=0)
+ax.text(FIN + 0.3, 1.2, "última\nimagen", fontsize=8, color=GRIS, va="bottom", linespacing=1.05)
+ax.set_ylim(0, 10.5); ax.tick_params(length=0); eje_fechas(ax, ini_, fin_ + 1)
+plt.show()
+```
+
+## Dónde el agua llegó a las luces
+
+```{python}
+#| label: agua-fina
+with np.load(CLIMA / "inundacion_2026_12.npz") as g_:
+    d17, d23 = g_["d17_22"], g_["d23_29"]          # dos veces más finos que la grilla de las luces
+AGUA_FINA = np.maximum(np.where(d17 == 255, 0, d17), np.where(d23 == 255, 0, d23))   # 0 seco, 1 agua normal, 2-3 crecida
+FINO = np.repeat(np.repeat(ids, 2, 0), 2, 1)       # distrito de cada píxel del mapa de inundación
+q_ = (FINO > 0) & (AGUA_FINA > 1)
+km2 = (111.195 / (2 * RES)) ** 2 * np.cos(np.deg2rad(EXTENT[3] - (np.nonzero(q_)[0] + 0.5) / (2 * RES)))
+KM2_DIS = np.bincount(FINO[q_] - 1, km2, N)        # km² inundados de cada distrito
+KM2_DEP = pd.Series({DEPS[d]: KM2_DIS[DEP == d].sum() for d in ORDEN}).sort_values(ascending=False)
+CON_LUZ = (en_grilla(1)[q_[::2, ::2]] > 0).mean()  # parte del suelo inundado que tiene luz de noche
+```
+
+Entre el 17 y el 29 de diciembre el agua cubrió unos `{python} num(round(KM2_DIS.sum(), -2), 0)` km² de Paraguay que no son río ni laguna, sobre todo en `{python} lista(KM2_DEP.index[:5])` (@fig-crecida-mapa). El `{python} num(100 * (1 - CON_LUZ), 0)` % de esa superficie no tiene luz de noche. Bajo el agua quedó el `{python} num(100 * (PIB_DIA * AGUA).sum() / PIB_PAIS)` % del PIB del país. Los distritos con mayor parte de su luz sobre suelo inundado son `{python} lista(f"{NOMBRE[i]} ({num(100 * AGUA[i], 0)} %)" for i in np.argsort(-AGUA)[:5])`.
+
+```{python}
+#| label: fig-crecida-mapa
+#| fig-cap: "Suelo inundado entre el 17 y el 29 de diciembre (mapa de NASA) sobre la luz nocturna normal de Paraguay."
+FONDO = "#14141f"
+CMAP_LUZ = LinearSegmentedColormap.from_list(
+    "luz", ["#4a3a14", "#8a6208", "#c98f00", "#f2c230", "#ffe9a8", "#ffffff"]).with_extremes(bad=(0, 0, 0, 0))
+LUGARES = {"Puerto Pinasco": (-57.83, -22.64, "right"), "Concepción": (-57.43, -23.41, "left"),
+           "Antequera": (-57.19, -24.09, "left"), "Asunción": (-57.60, -25.29, "left"), "Nanawa": (-57.72, -25.24, "right"),
+           "Alberdi": (-58.13, -26.18, "right"), "Cerrito": (-57.63, -27.33, "left"), "Pilar": (-58.29, -26.86, "right")}
+
+
+def maximo(x, n):
+    """Reduce una grilla: el máximo de cada bloque de n x n píxeles."""
+    a, b = x.shape[0] // n, x.shape[1] // n
+    return x[:a * n, :b * n].reshape(a, n, b, n).max((1, 3))
+
+
+fig, ax = plt.subplots(figsize=(7.4, 7.7))
+ax.set_facecolor(FONDO)
+ax.imshow(np.where(maximo(q_, 4), 1.0, np.nan), extent=EXTENT, cmap=ListedColormap(["#3b8eea"]),
+          interpolation="nearest")
+brillo = maximo(en_grilla(PX_LUZ), 2)
+ax.imshow(np.where(brillo > 0, brillo, np.nan), extent=EXTENT, cmap=CMAP_LUZ, norm=LogNorm(0.5, 200), interpolation="nearest")
+marco(ax, dep="#7d8795", dis=(0, 0, 0, 0))
+for n_, (x, y, lado) in LUGARES.items():
+    ax.plot(x, y, "o", color="white", markersize=2.6)
+    ax.annotate(n_, (x, y), xytext=(-6 if lado == "right" else 6, 4), textcoords="offset points", ha=lado, fontsize=8.5,
+                color="white", path_effects=[pe.withStroke(linewidth=2.4, foreground=FONDO)])
+ax.legend(handles=[Patch(facecolor="#3b8eea", label="Suelo inundado"), Patch(facecolor="#f2c230", label="Luz nocturna normal")],
+          loc="lower left", labelcolor="white", bbox_to_anchor=(0.02, 0.03))
+plt.show()
+```
+
+## Distritos inundados contra distritos secos
+
+La primera comparación es entre los `{python} MOJADOS.sum()` distritos del interior con al menos 2 % de su luz bajo el agua y los `{python} SECOS.sum()` que quedaron secos. Hasta la madrugada del 10 de diciembre la diferencia cambiaba de signo de una fecha a otra. Desde el 16 los inundados tienen siempre menos luz, y la diferencia crece: `{python} num(pct(brechas.loc["16 dic", 2026]), 0)` % el 16, `{python} num(pct(brechas.loc["18 dic", 2026]), 0)` % el 18 y `{python} num(pct(brechas[2026].iloc[-1]), 0)` % entre el 19 y el `{python} ULTIMA.day` (@fig-brecha). En las mismas fechas de 2024 y 2025 nunca pasó del 5 %.
+
+```{python}
+#| label: fig-brecha
+#| fig-cap: "Luz de los distritos inundados respecto de la de los secos, fuera de Asunción y Central, en las mismas noches. La franja gris es el margen de error del 90 %, medido con 2024 y 2025."
+fig, ax = plt.subplots(figsize=(9, 3.3))
+xs = np.arange(len(VENTANAS))
+ax.axhspan(pct(-ERROR_BRECHA), pct(ERROR_BRECHA), color="#ededed", linewidth=0)
+ax.axhline(0, color=GRIS, linewidth=0.9)
+for a, m in ((2024, "s"), (2025, "D")):
+    ax.plot(xs, pct(brechas[a]), m, color="#a3a3a3", markersize=6, markeredgecolor="white", label=str(a))
+ax.plot(xs, pct(brechas[2026]), "o-", color=AZUL, linewidth=2, markersize=8, markeredgecolor="white", label="2026")
+ax.set_xticks(xs, brechas.index); ax.set_xlim(-0.4, len(xs) - 0.6); ax.grid(axis="y"); ax.tick_params(length=0)
+ax.set_ylabel("Diferencia de luz (%)"); ax.legend(loc="lower left", ncol=3)
+plt.show()
+```
+
+## Distrito por distrito
+
+```{python}
+#| label: por-ventana
+VENTANAS_5 = [("16–30 nov", "11-16", "11-30"), ("1–8 dic", "12-01", "12-08"), ("9–15 dic", "12-09", "12-15"),
+              ("16–18 dic", "12-16", "12-18"), (f"19–{ULTIMA.day} dic", "12-19", f"12-{ULTIMA.day}")]
+
+
+def en_ventanas(i) -> np.ndarray:
+    """Luz del distrito i respecto de la esperada (log) en cada ventana, y su margen del 90 %."""
+    filas = []
+    for _, a, b in VENTANAS_5:
+        q = (ANIO == 2026) & (DIA >= dia(f"2026-{a}")) & (DIA <= dia(f"2026-{b}")) & PROPIA[:, i]
+        w = 1 / R[q, i]
+        filas.append(((X[q, i] - ESPERADO[DIA[q], i]) @ w / w.sum(), Z90 * np.sqrt(EXCESO[i] / w.sum())) if q.any() else (np.nan, np.nan))
+    return np.array(filas)
+
+
+FILAS_AGUA = [i for i in np.argsort(-AGUA) if MOJADOS[i] or NOMBRE[i] == "Asunción"]
+CAMBIO_V, MARGEN_V = np.stack([en_ventanas(i) for i in FILAS_AGUA]).transpose(2, 0, 1)
+DOS = np.isfinite(CAMBIO_V[:, 3:]).all(1)            # vistos en las dos últimas ventanas
+
+
+def w(nombre, k) -> str:
+    """Luz de un distrito inundado en la ventana k, en % de la esperada."""
+    return num(100 * np.exp(CAMBIO_V[FILAS_AGUA.index(i_de[nombre]), k]), 0)
+```
+
+La @fig-inundados sigue a cada distrito inundado en cinco ventanas de tiempo. De los `{python} DOS.sum()` que se vieron en las dos últimas, `{python} (DOS & (CAMBIO_V[:, 4] < CAMBIO_V[:, 3])).sum()` tenían menos luz en la segunda: Concepción pasó del `{python} w("Concepción", 3)` al `{python} w("Concepción", 4)` % de su luz esperada; Antequera, del `{python} w("Antequera", 3)` al `{python} w("Antequera", 4)`; Alberdi, del `{python} w("Alberdi", 3)` al `{python} w("Alberdi", 4)`. Parte de esa caída es común a todo el país, que se vio más oscuro en esas noches; la que corresponde a la inundación es la diferencia con los secos de la @fig-brecha. Nanawa, frente a Asunción, tenía el `{python} w("Nanawa", 3)` % entre el 16 y el 18 y no se volvió a ver.
+
+Los distritos del norte que aparecen oscuros entre el 1 y el 8 de diciembre (Carmelo Peralta, Puerto Casado, San Carlos del Apa, San Lázaro e Itacuá) se vieron una sola vez en esos días, el 7, antes del temporal. Con una noche no se puede saber si fue un corte o una nube fina.
+
+```{python}
+#| label: fig-inundados
+#| fig-cap: "Luz de los distritos inundados en cinco ventanas de tiempo, en % de la esperada. Entre paréntesis, la parte de su luz normal que está sobre suelo inundado. El color marca los cambios que superan el margen de error; en gris, los que no. Con la elasticidad principal, 10 % menos de luz equivale a 3 % menos de PIB."
+fig, ax = plt.subplots(figsize=(8.6, 8.2))
+color = np.where(np.isnan(CAMBIO_V), np.nan, np.where(np.abs(CAMBIO_V) > MARGEN_V, pct(CAMBIO_V), 0))
+ax.pcolormesh(color, cmap=CMAP_DIV, norm=NORM_DIV, edgecolors="white", linewidth=1.5)
+for (a, b), x in np.ndenumerate(100 * np.exp(CAMBIO_V)):
+    ax.text(b + 0.5, a + 0.5, "–" if np.isnan(x) else num(x, 0), ha="center", va="center", fontsize=8.5,
+            color="white" if color[a, b] < -50 else TINTA)
+ax.set_yticks(np.arange(len(FILAS_AGUA)) + 0.5, [f"{NOMBRE[i]} ({num(100 * AGUA[i], 0)} %)" for i in FILAS_AGUA])
+for et in ax.get_yticklabels():
+    et.set_color(TINTA)
+ax.set_xticks(np.arange(len(VENTANAS_5)) + 0.5, [x[0] for x in VENTANAS_5]); ax.xaxis.tick_top()
+ax.invert_yaxis(); ax.tick_params(length=0)
+for sp in ax.spines.values():
+    sp.set_visible(False)
+plt.show()
+```
+
+```{python}
+#| label: tbl-inundados
+#| tbl-cap: "PIB de los 15 distritos inundados con la mayor pérdida desde el 16 de diciembre: cambio respecto del esperado en cada ventana, en %, y pérdida en miles de dólares, con su margen del 90 % (elasticidad 0,3). Sale del modelo diario, que reparte los cambios entre las noches vistas, así que es más suave que la figura. Un guion indica que el distrito no se vio en esa ventana o que su luz tiene un margen de error de más de 25 puntos."
+def cambio_ventana(i, ini, fin, eps=EPSILON[0]) -> float:
+    """Cambio del PIB estimado del distrito i respecto del esperado entre dos fechas, en %."""
+    q = np.s_[dia(ini):dia(fin) + 1]
+    return 100 * (np.exp(eps * NIVEL[q, i]).sum() / np.exp(eps * ESPERADO[q, i]).sum() - 1)
+
+
+p16, m16 = perdida_distritos(T16, ULTIMA)
+tabla(pd.DataFrame([{"Distrito": NOMBRE[i], "PIB por día": 1000 * PIB_DIA[i],
+                     **{n_: cambio_ventana(i, f"2026-{a}", f"2026-{b}") if np.exp(c_) * m_ <= 0.25 else np.nan
+                        for (n_, a, b), c_, m_ in zip(VENTANAS_5, CAMBIO_V[FILAS_AGUA.index(i)], MARGEN_V[FILAS_AGUA.index(i)])},
+                     f"Perdido, 16–{ULTIMA.day} dic": 1000 * p16[i], "±": 1000 * m16[i]}
+                    for i in sorted(FILAS_AGUA, key=lambda i: -p16[i])[:15]]),
+      enteros=("PIB por día", f"Perdido, 16–{ULTIMA.day} dic", "±"))
+```
+
+En dólares, la mayor pérdida desde el 16 de diciembre es la de Asunción, que todavía se recuperaba del temporal (@tbl-inundados). En proporción a su economía son mayores las de Nanawa (`{python} num(-cambio_ventana(i_de["Nanawa"], T16, T18), 0)` % entre el 16 y el 18), Primero de Marzo, por el apagón de Cordillera, Nueva Asunción y Antequera. Los que se vieron bien en las dos últimas ventanas, como Concepción, Antequera y Alberdi, no se estaban recuperando: en la segunda su PIB cayó más.
+
+## La ribera
+
+La segunda comparación es dentro de cada distrito: el suelo inundado contra el seco (@tbl-ribera). El efecto es claro en tres lugares.
+
+- **Asunción.** Entre el 16 y el 18 de diciembre la luz de la ribera inundada había caído `{python} caida("Asunción", "12-16", "12-18")` %, mientras el resto de la ciudad estaba cerca del 90 % de lo esperado. Los mapas muestran dos manchas oscuras, una al norte y otra al sudoeste, en los bañados (@fig-crecida-ciudades).
+- **Concepción.** La caída pasó del `{python} caida("Concepción", "12-16", "12-18")` % entre el 16 y el 18 al `{python} caida("Concepción", "12-19", "12-31")` % el 22. En esos días el río [superó el muro de contención](https://www.hoy.com.py/nacionales/2026/12/21/concepcion-al-limite-rio-supera-muro-de-contencion-y-desborda-capacidad-de-refugios) y la ANDE [desconectó cerca del 40 % del suministro del microcentro](https://www.abc.com.py/nacionales/2026/12/23/gobierno-garantiza-agua-y-luz-en-zonas-afectadas-por-la-crecida-del-rio-paraguay/).
+- **Antequera.** La luz del suelo inundado bajó a la mitad desde el 16.
+
+Juan de Mena, Alberdi, Villa del Rosario y Ayolas también caen más que el margen, pero en una sola ventana y con más ruido. En los demás no se distingue. En localidades como Nanawa, además, el agua afecta a toda la ciudad, y el suelo que figura como seco no sirve bien de comparación.
+
+```{python}
+#| label: fig-crecida-ciudades
+#| fig-cap: "Cambio de la luz respecto de la esperada en seis ciudades de la ribera. En celeste, el río; en celeste claro con borde azul, el suelo inundado entre el 17 y el 29 de diciembre. El mapa de inundación no da valor en terreno alto ni bajo las nubes, así que puede faltar agua."
+CIUDADES = [("Asunción y Nanawa", -57.65, -25.27, T17), ("Concepción", -57.44, -23.41, "2026-12-19_22"),
+            ("Antequera", -57.18, -24.08, T18), ("Alberdi", -58.13, -26.19, "2026-12-19_22"),
+            ("Pilar", -58.28, -26.86, T17), ("Ayolas", -56.85, -27.38, T18)]
+fig, ejes = plt.subplots(2, 3, figsize=(9.2, 6.9))
+fig.subplots_adjust(left=0.0, right=1.0, top=0.95, bottom=0.13, hspace=0.12, wspace=0.03)
+for ax, (nombre, x, y, f_) in zip(ejes.ravel(), CIUDADES):
+    ventana = (x - 0.095, x + 0.095, y - 0.095 / ASPECTO, y + 0.095 / ASPECTO)
+    corte, bordes = recorte(ventana)
+    agua = AGUA_FINA[2 * corte[0].start:2 * corte[0].stop, 2 * corte[1].start:2 * corte[1].stop]
+    ax.imshow(np.select([agua == 1, agua > 1], [1.0, 0.0], np.nan), extent=bordes, interpolation="nearest",
+              cmap=ListedColormap(["#dbe9f9", "#aecdf0"]), vmin=0, vmax=1)
+    im = mapa_pixeles(ax, f_, ventana)
+    ax.contour(np.where(agua > 1, 1.0, 0.0), levels=[0.5], colors=[AZUL], linewidths=1.0, extent=bordes, origin="upper")
+    ax.set_title(f"{nombre}, {'19–22 de diciembre' if '_' in f_ else fecha(f_)}")
+km5 = 5 / (111.32 * np.cos(np.deg2rad(25.3)))
+ax = ejes[0, 0]; xa, ya = ax.get_xlim()[0] + 0.012, ax.get_ylim()[0] + 0.012
+ax.plot([xa, xa + km5], [ya, ya], color=TINTA, linewidth=2, solid_capstyle="butt")
+ax.text(xa + km5 / 2, ya + 0.004, "5 km", fontsize=8, ha="center", path_effects=HALO)
+barra_cambio(fig, im, (0.30, 0.07, 0.40, 0.017))
+plt.show()
+```
+
+```{python}
+#| label: tbl-ribera
+#| tbl-cap: "Cambio de la luz del suelo inundado respecto de la del suelo seco del mismo distrito, en %, con su margen del 90 %. Se compara con la relación habitual entre ambos en octubre y noviembre. Distritos con al menos 1 % de su luz sobre suelo inundado donde el margen es de hasta 20 puntos en alguna de las dos últimas columnas, ordenados por el PIB que está bajo el agua."
+def ribera(i, ini, fin) -> str:
+    c_, e_ = cambio_dentro(i, ini, fin)
+    return "–" if np.isnan(c_) else mas_menos((pct(c_), 100 * np.exp(c_) * Z90 * e_))
+
+
+def margen_ribera(i) -> float:
+    return np.nanmin([100 * np.exp(c_) * Z90 * e_ for c_, e_ in (cambio_dentro(i, "12-16", "12-18"), cambio_dentro(i, "12-19", "12-31"))] + [999])
+
+
+medibles = [i for i in np.argsort(-PIB_DIA * AGUA) if AGUA[i] >= 0.01 and margen_ribera(i) <= 20]
+tabla(pd.DataFrame([{"Distrito": NOMBRE[i], "% de su luz sobre suelo inundado": 100 * AGUA[i], "1 al 8 dic": ribera(i, "12-01", "12-08"),
+                     "16 al 18 dic": ribera(i, "12-16", "12-18"), f"19 al {ULTIMA.day} dic": ribera(i, "12-19", "12-31")}
+                    for i in medibles]), digits=0)
+```
+
+La oscuridad de las zonas inundadas viene de las evacuaciones y también de la ANDE, que [corta la electricidad](https://www.lanacion.com.py/pais/2026/12/23/la-ande-corta-la-energia-en-sectores-inundados-para-evitar-accidentes/) ahí para evitar accidentes. El 27 de diciembre, después de la última imagen, tenía desconectado cerca del [70 % del casco urbano de Cerrito](https://www.lanacion.com.py/pais/2026/12/27/ande-desconecta-redes-en-zonas-inundadas-y-refuerza-el-suministro-electrico-en-albergues/).
+
+## Cuánto PIB se ve
+
+La crecida le quitó al PIB US$ `{python} mas_menos(CRECIDA[0.3], 1)` millones entre el 16 y el `{python} fecha(ULTIMA)`, u `{python} mas_menos(CRECIDA[1.0], 1)` con elasticidad 1. El cálculo aplica la diferencia con los distritos secos al PIB de los `{python} MOJADOS.sum()` distritos inundados del interior y, en Asunción y Central, la caída de la ribera al PIB que está sobre ella.
+
+Es una cifra chica frente a la del temporal porque el agua cubre sobre todo campo, y lo que se pierde en el campo no se ve de noche. Al 14 de diciembre, el Ministerio de Agricultura y Ganadería contaba 1.913 productores afectados, 1.962 hectáreas dañadas y 4.194 invernaderos perjudicados, y el Senacsa estimaba hasta 1,8 millones de bovinos en zonas afectadas ([El Nacional](https://elnacional.com.py/economia/el-campo-ahoga-arrastra-economia-n117000)).
+
+Todavía no hay una recuperación que medir: el río siguió subiendo después de la última imagen, por lo menos hasta el `{python} fecha(rio.index[-1])`.
+
+# Balance
+
+Entre el 9 y el `{python} fecha(ULTIMA)` el país perdió US$ `{python} mm("todo")` millones de PIB con la elasticidad principal, el `{python} num(100 * TOTAL["todo", "país", 0.3][0] / (365 * PIB_PAIS), 2)` % del PIB anual, y `{python} mm("todo", e=1.0)` con elasticidad 1. De eso, `{python} num(TOTAL["temporal", "país", 0.3][0], 0)` millones son de los ocho días que siguieron al temporal. Los `{python} num(TOTAL["despues", "país", 0.3][0], 0)` restantes no se pueden atribuir a un solo evento: en esos días se superponen los daños sin reparar, la crecida y quizás algo de bruma.
+
+En la @fig-balance la pérdida se mide en días de PIB de cada distrito, para que los chicos se puedan comparar con los grandes. Fuera del área metropolitana sobresalen `{python} lista(top_interior)`. La pérdida de Caraguatay y de los distritos vecinos de Cordillera viene en buena parte del apagón del 18 de diciembre, que el modelo prolonga hasta la última imagen.
+
+```{python}
+#| label: fig-balance
+#| fig-cap: "PIB perdido por cada distrito desde el temporal hasta la última imagen, en días de su propio PIB (elasticidad 0,3). En gris, los distritos donde la pérdida no supera el margen de error."
+MARRONES = LinearSegmentedColormap.from_list("m", ["#f1e3c6", "#d8b365", "#a8691c", "#5f3506"]).with_extremes(bad=(0, 0, 0, 0))
+valores = np.where(PERDIDA > MARGEN, DIAS_LOCALES, np.nan)
+fig = plt.figure(figsize=(9.2, 5.5))
+for caja, v_ in (((0.0, 0.13, 0.53, 0.83), EXTENT), ((0.54, 0.13, 0.45, 0.83), SUR)):
+    ax = fig.add_axes(caja)
+    corte, bordes = recorte(v_)
+    ax.imshow(np.where(ids[corte] > 0, 1.0, np.nan), extent=bordes, cmap=ListedColormap(["#e5e5e5"]), interpolation="nearest")
+    im = ax.imshow(por_distrito(valores, corte), extent=bordes, cmap=MARRONES, norm=Normalize(0, 2.5), interpolation="nearest")
+    marco(ax, v_, grosor=1 if v_ == EXTENT else 2)
+    ax.set_title("Paraguay" if v_ == EXTENT else "Asunción y Central")
+    if v_ == EXTENT:
+        ax.add_patch(Rectangle((SUR[0], SUR[2]), SUR[1] - SUR[0], SUR[3] - SUR[2], fill=False, edgecolor=TINTA, linewidth=0.8))
+rotular(ax, np.nonzero(METRO)[0], 7)
+cb = fig.colorbar(im, cax=fig.add_axes((0.30, 0.085, 0.40, 0.02)), orientation="horizontal", extend="max",
+                  ticks=[0, 0.5, 1, 1.5, 2, 2.5])
+cb.ax.set_xticklabels(["0", "0,5", "1", "1,5", "2", "2,5"], fontsize=8); cb.outline.set_visible(False)
+cb.set_label("PIB perdido, en días de PIB del distrito", fontsize=8.5)
+plt.show()
+```
+
+Las familias afectadas por la crecida y la luz perdida no se reparten igual (@tbl-departamentos). Concepción, San Pedro y Presidente Hayes tienen el `{python} num(100 * familias.loc[NORTE, "familias_2026_12_28"].sum() / familias["familias_2026_12_28"].sum(), 0)` % de las familias afectadas y el `{python} num(100 * PERDIDA[np.isin(DEP, ["PY01", "PY02", "PY15"])].sum() / PERDIDA.sum(), 0)` % de la pérdida estimada. Esa distancia da una idea de cuánto daño rural no se ve de noche.
+
+```{python}
+#| label: tbl-departamentos
+#| tbl-cap: "PIB perdido por departamento desde el temporal hasta la última imagen, en millones de dólares (elasticidad 0,3 y margen del 90 %), y dos medidas de la crecida: la parte de la luz sobre suelo inundado y las familias afectadas al 28 de diciembre, según el Gobierno (La Nación)."
+filas = []
+for d in ORDEN:
+    g = DEP == d
+    (p_, m_), (pmax, _) = perdida_total(g, T9, ULTIMA), perdida_total(g, T9, ULTIMA, 1.0)
+    filas.append({"Departamento": DEPS[d], "PIB por día": PIB_DIA[g].sum(), "PIB perdido": p_, "±": m_, "Con elasticidad 1": pmax,
+                  "Días de PIB local": p_ / PIB_DIA[g].sum(), "% de la luz sobre suelo inundado": 100 * (AGUA * PX_NORMAL)[g].sum() / PX_NORMAL[g].sum(),
+                  "Familias afectadas": familias["familias_2026_12_28"].get(DEPS[d])})
+tabla(pd.DataFrame(filas).sort_values("PIB perdido", ascending=False), enteros=("Familias afectadas",))
+```
+
+# Comprobaciones
+
+## Cortes conocidos
+
+- **Luque, 6 de octubre.** El cortocircuito de la subestación de Luque aparece en el lugar y a la hora en que ocurrió, y en la noche siguiente ya no está (@fig-granizada).
+- **Barrios sin electricidad, 14 de diciembre.** Lectores de ABC Color [informaron cortes](https://www.abc.com.py/nacionales/2026/12/14/a-casi-una-semana-del-temporal-la-ciudadania-reporta-varias-zonas-aun-sin-energia-electrica/) en `{python} lista(NUEVE)`. Esos nueve distritos tenían el `{python} num(luz(EN_NUEVE, T10)[0], 0)` % de su luz esperada el 10 de diciembre y el `{python} num(luz(EN_NUEVE, T13)[0], 0)` % el 13; el resto de Central, el `{python} num(luz(METRO & ~EN_NUEVE, T10)[0], 0)` y el `{python} num(luz(METRO & ~EN_NUEVE, T13)[0], 0)` %.
+- **Concepción, 22 de diciembre.** La caída de la luz coincide con la desconexión del microcentro que informó la ANDE.
+
+## Ventas
+
+El Ministerio de Industria y Comercio comparó las ventas del 1 al 18 de diciembre con las de 2025 ([La Política Online](https://www.lapoliticaonline.com/paraguay/economia-py/el-mic-reporta-caida-de-ventas-del-15-por-las-inundaciones-y-los-comerciantes-temen-que-la-situacion-empeore/)). Las ventas no son el PIB, pero las caídas tienen un tamaño parecido a las que salen de la luz para los mismos días (@tbl-ventas). Coinciden en que el interior cayó menos. No coinciden en el orden entre la capital y su área metropolitana: las ventas cayeron más en Gran Asunción y la luz, en Asunción.
+
+```{python}
+#| label: tbl-ventas
+#| tbl-cap: "Cambio de las ventas del 1 al 18 de diciembre respecto de 2025 y cambio del PIB estimado respecto del esperado en los mismos días, en %. La nota da por separado Asunción y Gran Asunción y no aclara si la segunda incluye la capital; aquí se compara con Asunción y Central juntas."
+def cambio_pib(g, eps) -> float:
+    """PIB perdido hasta el 18 de diciembre, en % del PIB esperado del 1 al 18."""
+    return -100 * perdida_total(g, T9, T18, eps)[0] / (18 * PIB_DIA[g].sum())
+
+
+tabla(pd.DataFrame([{"Zona": zona, "Ventas": ventas, **{f"PIB, elasticidad {num(e, 2 if e == 0.65 else 1 if e < 1 else 0)}": cambio_pib(g, e) for e in EPSILON}}
+                    for zona, ventas, g in (("Asunción", -9, DEP == "PY00"), ("Gran Asunción", -15, METRO), ("Interior", -4, ~METRO))]), digits=0)
+```
+
+## Otras estimaciones del costo {#sec-otras}
+
+La consultora VBC Energía calculó el costo social de la electricidad que no se entregó después del temporal, y lo fue subiendo a medida que el corte se alargaba: entre [US$ 156 y 307 millones](https://www.abc.com.py/economia/2026/12/14/apagon-de-la-ande-estiman-perdidas-de-hasta-us-307-millones-tras-el-temporal/) por los tres primeros días, entre [US$ 208 y 410 millones](https://www.infobae.com/america/agencias/2026/12/14/cortes-electricos-por-lluvias-en-paraguay-dejan-perdidas-de-hasta-410-millones-de-dolares/) al 14 de diciembre y entre [US$ 400 y casi 600 millones](https://www.ultimahora.com/se-puede-prever-un-corte-de-luz-presentan-un-monitor-para-divulgar-datos-de-sector-electrico-paraguayo) por los nueve días. La Asociación Paraguaya de Energías Renovables habló de [US$ 180 a 300 millones](https://economia.com.py/la-caida-de-la-red-de-la-ande-tras-el-temporal-provoco-perdidas-de-hasta-usd-307-millones/).
+
+La estimación de este documento es más baja: US$ `{python} mm("temporal")` millones con la elasticidad principal, `{python} mm("temporal", e=0.65)` con 0,65 y `{python} mm("temporal", e=1.0)` con 1. Una parte de la diferencia es de definición, porque el costo social de VBC incluye la mercadería que se echó a perder y las molestias en los hogares, que no son PIB. Según la consultora faltaron 98 GWh, más de lo que el país consume en un día; en un día el país produce US$ `{python} num(PIB_PAIS, 0)` millones, menos de la mitad del costo que ella calcula. También es posible que 0,3 sea poco para un apagón.
+
+En el reparto geográfico coinciden. Según VBC, el área metropolitana concentró [cerca del 74 % de la electricidad que no se entregó](https://5dias.com.py/article/apagn-tras-el-temporal-gener-un-costo-econmico-y-social-de-hasta-us-307-millones) en los tres primeros días; aquí Asunción y Central tienen el `{python} num(100 * TEMPORAL_DIS[METRO].sum() / TEMPORAL_DIS.sum(), 0)` % del PIB perdido. No es una prueba del todo independiente, porque la consultora usa, entre otras fuentes, imágenes satelitales del mismo tipo de sensor (VIIRS).
+
+## Otras decisiones de método
+
+La pérdida del temporal cambia poco con las demás decisiones de método: va de US$ `{python} num(sens["País"].min(), 0)` a `{python} num(sens["País"].max(), 0)` millones, menos que el margen de error y mucho menos que lo que cambia con la elasticidad (@tbl-sensibilidad).
+
+```{python}
+#| label: tbl-sensibilidad
+#| tbl-cap: "PIB perdido del 9 al 16 de diciembre con otras decisiones de método, en millones de dólares (elasticidad 0,3)."
+tabla(sens, digits=0)
+```
+
+# Limitaciones
+
+- **Un apagón no es lo mismo que producción perdida.** De día se trabaja sin electricidad de red, con generadores o a media máquina, y hay pérdidas que siguen cuando la luz ya volvió. Las elasticidades vienen de cambios de meses o años, no de cortes. Es la mayor fuente de incertidumbre y no está incluida en los márgenes.
+- **PIB perdido no es daño total.** Quedan afuera las viviendas, la red eléctrica, los caminos y las vidas. Tampoco se cuenta lo que se produzca después para compensar lo perdido.
+- **Lo rural casi no se ve.** La luz no registra cosechas ni ganado, y el PIB de los distritos rurales ya está subestimado en `pib_luces.qmd`. La cifra de la crecida es solo una parte de su costo.
+- **La serie termina el `{python} fecha(ULTIMA)`.** El río siguió subiendo después, así que el costo de la crecida está incompleto.
+- **Hubo pocas noches despejadas.** Entre el 9 y el 16 de diciembre solo se vio una parte del país el 10, el 13, el 14 y el 16. Lo que pasó en los demás días sale del modelo.
+- **La luz normal ya tiene algo de crecida en el sur.** Se mide entre octubre y noviembre, cuando el Paraná estaba alto y había familias evacuadas en Ayolas y Ñeembucú. Ahí la pérdida puede estar subestimada.
+- **El mapa de inundación está incompleto.** Empieza el 17 de diciembre y no evalúa el terreno alto ni lo que tapan las nubes: en Asunción falta casi la mitad de la superficie.
+- **Los distritos chicos tienen mucho ruido.** Un cambio que no supera su margen no debe leerse como un cambio en la economía del distrito. Aun así, con 263 distritos, unos pocos superan el margen por azar en cada fecha.
+
+# Cómo actualizar
+
+NASA publica cada noche con algunos días de demora. Para agregar las que falten, desde la carpeta del proyecto y con el token de NASA Earthdata que usa `preparar_luces.py`:
+
+1. `python 0_data/luces/preparar_luces_diarias.py` descarga solo las noches nuevas.
+2. `python 0_data/clima/preparar_niveles_rio.py` actualiza el nivel del río. El mapa de inundación va del 17 al 29 de diciembre; para sumar días hay que ampliar `VENTANAS` en `0_data/clima/preparar_inundacion.py` y volver a ejecutarlo.
+3. `python 0_data/luces/preparar_luces_eventos.py` rehace los archivos que lee este documento.
+4. Volver a generar este documento.
+
+Las cifras, las figuras y las tablas se recalculan solas. Las frases que las interpretan, sobre todo las de la crecida, hay que releerlas. El cálculo va de septiembre a diciembre: para seguir la crecida en enero hay que ampliar las fechas en los programas y en este documento.
+
+# Exportación
+
+```{python}
+#| label: exportar
+#| code-summary: "Exportar los dos CSV"
+CLAVES = ["dep_cod", "dis_cod", "departamento_ine", "distrito_ine", "pcode_ine"]
+SUFIJO = {0.3: "e030", 0.65: "e065", 1.0: "e100"}
+orden = dist.sort_values(["dep_cod", "dis_cod"]).index.to_numpy()
+
+# Una fila por distrito y día
+dias = np.arange(INICIO, FIN + 1)
+VISTO_DIS = np.zeros((NDIAS, N))
+np.maximum.at(VISTO_DIS, DIA[ANIO == 2026], np.nan_to_num(VISTO[ANIO == 2026]))
+
+
+def columna(x, d) -> np.ndarray:
+    """[día, distrito] -> una columna, ordenada por distrito y día, con d decimales."""
+    return np.round(x[np.ix_(dias, orden)].T.ravel(), d) + 0.0
+
+
+diario = dist.loc[np.repeat(orden, len(dias)), CLAVES].reset_index(drop=True)
+diario.insert(0, "fecha", np.tile((pd.Timestamp("2026-09-01") + pd.to_timedelta(dias, "D")).strftime("%Y-%m-%d"), N))
+diario["visto"] = columna(100 * VISTO_DIS, 0).astype(int)
+diario["luz"] = columna(100 * np.exp(NIVEL - ESPERADO), 1)
+for e in EPSILON:
+    diario[f"pib_usd_{SUFIJO[e]}"] = columna(PIB_DIA * np.exp(e * NIVEL), 5)
+    diario[f"esperado_usd_{SUFIJO[e]}"] = columna(PIB_DIA * np.exp(e * ESPERADO), 5)
+ARCHIVO_DIARIO = OUT / "pib_diario_luces_2026.csv"
+diario.to_csv(ARCHIVO_DIARIO, index=False)
+
+# Una fila por distrito
+perdidas = dist[CLAVES].assign(pib_dia_usd=PIB_DIA.round(5))
+for f_ in LUZ_DIS.columns:
+    e, m = efecto(f_)
+    clave = f_.replace("-", "_")
+    perdidas[f"luz_{clave}"], perdidas[f"luz_margen_{clave}"] = (100 * np.exp(e)).round(1), (100 * np.exp(e) * m).round(1)
+for k, (a, b) in PERIODOS.items():
+    for e in EPSILON:
+        valor, margen = perdida_distritos(a, b, e)
+        perdidas[f"perdida_{k}_{SUFIJO[e]}"], perdidas[f"margen_{k}_{SUFIJO[e]}"] = valor.round(5), margen.round(5)
+perdidas["dias_pib_local"] = DIAS_LOCALES.round(3)
+perdidas["luz_inundada"], perdidas["km2_inundados"] = (100 * AGUA).round(2), KM2_DIS.round(1)
+perdidas = perdidas.loc[orden]
+ARCHIVO_PERDIDAS = OUT / "perdidas_clima_2026.csv"
+perdidas.to_csv(ARCHIVO_PERDIDAS, index=False)
+```
+
+Los resultados están en dos archivos de `0_data/procesados/`. Se unen a los resultados electorales con `dep_cod` y `dis_cod`, los códigos del TSJE, igual que los de `pib_luces.qmd`.
+
+`pib_diario_luces_2026.csv` tiene una fila por distrito y día, del 15 de septiembre al `{python} fecha(ULTIMA)` (`{python} num(len(diario), 0)` filas, @tbl-diccionario-diario).
+
+| Columna | Descripción |
+|:----|:--------|
+| `fecha` | Día |
+| `dep_cod`, `dis_cod` | Códigos de departamento y distrito del TSJE |
+| `departamento_ine`, `distrito_ine`, `pcode_ine` | Nombres y código del INE (límites de 2022) |
+| `visto` | Parte de la luz del distrito que se vio esa noche (%). Con 0, los valores de la fila salen solo del modelo |
+| `luz` | Luz estimada por el modelo, en % de la esperada |
+| `pib_usd_<e>` | PIB estimado del día, millones de dólares corrientes |
+| `esperado_usd_<e>` | PIB esperado del día sin los eventos, millones de dólares corrientes |
+
+: Columnas de `pib_diario_luces_2026.csv`. `<e>` es la elasticidad: `e030` (0,3), `e065` (0,65) o `e100` (1) {#tbl-diccionario-diario tbl-colwidths="[40,60]"}
+
+`perdidas_clima_2026.csv` tiene una fila por distrito (`{python} len(perdidas)` filas, @tbl-diccionario-perdidas).
+
+| Columna | Descripción |
+|:----|:--------|
+| `dep_cod`, `dis_cod`, `departamento_ine`, `distrito_ine`, `pcode_ine` | Igual que en el otro archivo |
+| `pib_dia_usd` | PIB de un día común, millones de dólares corrientes |
+| `luz_<fecha>`, `luz_margen_<fecha>` | Luz vista esa noche, en % de la esperada, y su margen del 90 %. Vacío si no se vio |
+| `perdida_<período>_<e>`, `margen_<período>_<e>` | PIB perdido en el período y su margen del 90 %, millones de dólares |
+| `dias_pib_local` | PIB perdido desde el 9 de diciembre, en días del PIB del distrito (elasticidad 0,3) |
+| `luz_inundada` | Parte de la luz normal del distrito que sale de suelo inundado entre el 17 y el 29 de diciembre (%) |
+| `km2_inundados` | Superficie inundada del distrito en esas fechas |
+
+: Columnas de `perdidas_clima_2026.csv`. `<período>` es `granizada` (4 al 8 de octubre), `temporal` (9 al 16 de diciembre), `despues` (17 al `{python} fecha(ULTIMA)`) o `todo` (9 al `{python} fecha(ULTIMA)`) {#tbl-diccionario-perdidas tbl-colwidths="[40,60]"}
+
+# Referencias
+
+- Beyer, R. C. M., Hu, Y. y Yao, J. (2022). [*Measuring quarterly economic growth from outer space*](https://blogs.worldbank.org/en/developmenttalk/measuring-quarterly-economic-growth-outer-space). IMF Working Paper 2022/109, Fondo Monetario Internacional.
+- crecidas-paraguay (2026). [*Crecida del río Paraguay en Asunción y sus ciudades vecinas*](https://github.com/marcioadr88/crecidas-paraguay). Repositorio de GitHub, usuario marcioadr88. Niveles diarios del río en Asunción (`datos/niveles_diarios.csv`), con lecturas de la Dirección de Meteorología e Hidrología; datos con licencia [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.es). Fuente de la @fig-rio.
+- Durbin, J. y Koopman, S. J. (2012). *Time series analysis by state space methods* (2.ª ed.). Oxford University Press.
+- Henderson, J. V., Storeygard, A. y Weil, D. N. (2012). Measuring economic growth from outer space. *American Economic Review*, 102(2), 994–1028.
+- Krisciunas, K. y Schaefer, B. E. (1991). A model of the brightness of moonlight. *Publications of the Astronomical Society of the Pacific*, 103, 1033–1039.
+- Meeus, J. (1998). *Astronomical algorithms* (2.ª ed.). Willmann-Bell.
+- Mo, Y., Thomas, F., Rui, J. y Hall, J. W. (2025). Daily night-time lights reveal prolonging global electric power system recovery times following tropical cyclone damage. *Environmental Research: Infrastructure and Sustainability*, 5(3), 035001. [doi:10.1088/2634-4505/ade474](https://doi.org/10.1088/2634-4505/ade474).
+- NASA (2025). [*MCDWD/VCDWD User Guide, Revision F*](https://www.earthdata.nasa.gov/s3fs-public/2025-12/MCDWD_VCDWD_UserGuide_RevF.pdf). Guía del mapa diario de inundación.
+- Román, M. O. et al. (2018). NASA's Black Marble nighttime lights product suite. *Remote Sensing of Environment*, 210, 113–143.
+- Skoufias, E., Strobl, E. y Tveit, T. (2021). Can we rely on VIIRS nightlights to estimate the short-term impacts of natural hazards? Evidence from five South East Asian countries. *Geomatics, Natural Hazards and Risk*, 12(1), 381–404. [doi:10.1080/19475705.2021.1879943](https://doi.org/10.1080/19475705.2021.1879943).

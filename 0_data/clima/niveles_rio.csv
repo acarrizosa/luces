@@ -1,0 +1,384 @@
+fecha,puerto,nivel_m,tipo,url
+2026-12-14,Alberdi,7.26,prensa,https://www.rdn.com.py/2026/12/14/rio-paraguay-se-acerca-a-los-7-metros-en-asuncion
+2026-12-19,Alberdi,8.6,prensa,https://pulsoparaguayo.com/emergencia-por-inundaciones-en-paraguay-diciembre-2026-34-593-familias-afectadas-desglose-por-departamento-y-donde-pedir-asistencia/
+2026-12-25,Alberdi,9.97,prensa,https://es-us.noticias.yahoo.com/r%C3%ADo-paraguay-bati%C3%B3-r%C3%A9cord-43-234034914.html
+2026-12-28,Alberdi,10.54,prensa,https://www.ultimahora.com/crecida-de-rios-y-arroyos-en-paraguay-consecuencias-sobre-poblacion-y-comunicaciones-riberenas
+2026-12-29,Alberdi,10.78,prensa,https://www.lanacion.com.py/pais/2026/12/29/inundaciones-afectan-a-mas-de-50000-familias-y-el-rio-paraguay-rompe-record-en-asuncion/
+2026-09-01,Asunción,0.88,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-02,Asunción,0.85,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-03,Asunción,0.82,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-04,Asunción,0.79,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-05,Asunción,0.77,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-06,Asunción,0.75,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-07,Asunción,0.72,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-08,Asunción,0.69,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-09,Asunción,0.66,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-10,Asunción,0.63,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-11,Asunción,0.61,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-12,Asunción,0.59,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-13,Asunción,0.56,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-14,Asunción,0.53,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-15,Asunción,0.51,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-16,Asunción,0.48,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-17,Asunción,0.46,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-18,Asunción,0.44,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-19,Asunción,0.46,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-20,Asunción,0.46,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-21,Asunción,0.44,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-22,Asunción,0.47,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-23,Asunción,0.45,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-24,Asunción,0.44,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-25,Asunción,0.43,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-26,Asunción,0.42,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-27,Asunción,0.42,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-28,Asunción,0.43,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-29,Asunción,0.44,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-09-30,Asunción,0.49,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-01,Asunción,0.5,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-02,Asunción,0.49,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-03,Asunción,0.46,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-04,Asunción,0.57,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-05,Asunción,0.58,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-06,Asunción,0.65,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-07,Asunción,0.73,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-08,Asunción,0.81,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-09,Asunción,0.94,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-10,Asunción,1.19,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-11,Asunción,1.55,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-12,Asunción,1.81,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-13,Asunción,2.08,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-14,Asunción,2.29,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-15,Asunción,2.44,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-16,Asunción,2.56,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-17,Asunción,2.64,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-18,Asunción,2.69,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-19,Asunción,2.73,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-20,Asunción,2.77,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-21,Asunción,2.81,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-22,Asunción,2.83,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-23,Asunción,2.87,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-24,Asunción,2.9,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-25,Asunción,2.98,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-26,Asunción,3.02,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-27,Asunción,3.01,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-28,Asunción,2.99,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-29,Asunción,2.93,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-30,Asunción,2.86,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-10-31,Asunción,2.76,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-01,Asunción,2.66,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-02,Asunción,2.57,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-03,Asunción,2.57,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-04,Asunción,2.5,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-05,Asunción,2.45,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-06,Asunción,2.39,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-07,Asunción,2.33,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-08,Asunción,2.3,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-09,Asunción,2.25,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-10,Asunción,2.15,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-11,Asunción,2.08,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-12,Asunción,1.99,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-13,Asunción,1.92,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-14,Asunción,1.85,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-15,Asunción,1.81,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-16,Asunción,1.76,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-17,Asunción,1.71,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-18,Asunción,1.73,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-19,Asunción,1.74,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-20,Asunción,1.77,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-21,Asunción,1.83,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-22,Asunción,1.89,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-23,Asunción,2.05,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-24,Asunción,2.23,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-25,Asunción,2.55,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-26,Asunción,2.82,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-27,Asunción,3.07,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-28,Asunción,3.33,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-29,Asunción,3.55,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-11-30,Asunción,3.76,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-01,Asunción,3.96,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-02,Asunción,4.25,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-03,Asunción,4.53,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-04,Asunción,4.75,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-05,Asunción,4.94,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-06,Asunción,5.12,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-07,Asunción,5.32,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-08,Asunción,5.5,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-09,Asunción,5.73,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-10,Asunción,5.87,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-11,Asunción,6.08,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-12,Asunción,6.38,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-13,Asunción,6.63,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-14,Asunción,6.82,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-15,Asunción,7.1,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-16,Asunción,7.3,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-17,Asunción,7.5,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-18,Asunción,7.7,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-19,Asunción,8.07,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-20,Asunción,8.26,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-21,Asunción,8.5,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-22,Asunción,8.68,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-23,Asunción,8.82,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-24,Asunción,8.94,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-25,Asunción,9.01,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-26,Asunción,9.09,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-27,Asunción,9.17,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-28,Asunción,9.23,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-29,Asunción,9.29,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/niveles_diarios.csv
+2026-12-14,Concepción,7.69,prensa,https://www.rdn.com.py/2026/12/14/rio-paraguay-se-acerca-a-los-7-metros-en-asuncion
+2026-12-19,Concepción,8.68,prensa,https://pulsoparaguayo.com/emergencia-por-inundaciones-en-paraguay-diciembre-2026-34-593-familias-afectadas-desglose-por-departamento-y-donde-pedir-asistencia/
+2026-12-25,Concepción,9.7,prensa,https://es-us.noticias.yahoo.com/r%C3%ADo-paraguay-bati%C3%B3-r%C3%A9cord-43-234034914.html
+2026-12-28,Concepción,9.54,prensa,https://www.ultimahora.com/crecida-de-rios-y-arroyos-en-paraguay-consecuencias-sobre-poblacion-y-comunicaciones-riberenas
+2026-12-29,Concepción,9.37,prensa,https://www.lanacion.com.py/pais/2026/12/29/inundaciones-afectan-a-mas-de-50000-familias-y-el-rio-paraguay-rompe-record-en-asuncion/
+2026-09-01,Formosa (frente a Alberdi),2.28,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-02,Formosa (frente a Alberdi),2.23,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-03,Formosa (frente a Alberdi),2.18,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-04,Formosa (frente a Alberdi),2.15,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-05,Formosa (frente a Alberdi),2.11,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-06,Formosa (frente a Alberdi),2.13,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-07,Formosa (frente a Alberdi),2.1,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-08,Formosa (frente a Alberdi),2.1,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-09,Formosa (frente a Alberdi),2.1,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-10,Formosa (frente a Alberdi),2.08,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-11,Formosa (frente a Alberdi),2.07,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-12,Formosa (frente a Alberdi),2.08,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-13,Formosa (frente a Alberdi),2.06,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-14,Formosa (frente a Alberdi),2.06,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-15,Formosa (frente a Alberdi),2.07,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-16,Formosa (frente a Alberdi),2.09,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-17,Formosa (frente a Alberdi),2.09,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-18,Formosa (frente a Alberdi),2.14,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-19,Formosa (frente a Alberdi),2.2,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-20,Formosa (frente a Alberdi),2.25,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-21,Formosa (frente a Alberdi),2.33,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-22,Formosa (frente a Alberdi),2.38,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-23,Formosa (frente a Alberdi),2.4,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-24,Formosa (frente a Alberdi),2.42,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-25,Formosa (frente a Alberdi),2.42,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-26,Formosa (frente a Alberdi),2.4,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-27,Formosa (frente a Alberdi),2.37,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-28,Formosa (frente a Alberdi),2.36,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-29,Formosa (frente a Alberdi),2.36,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-09-30,Formosa (frente a Alberdi),2.37,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-01,Formosa (frente a Alberdi),2.37,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-02,Formosa (frente a Alberdi),2.35,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-03,Formosa (frente a Alberdi),2.31,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-04,Formosa (frente a Alberdi),2.34,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-05,Formosa (frente a Alberdi),2.38,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-06,Formosa (frente a Alberdi),2.41,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-07,Formosa (frente a Alberdi),2.48,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-08,Formosa (frente a Alberdi),2.56,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-09,Formosa (frente a Alberdi),2.72,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-10,Formosa (frente a Alberdi),2.91,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-11,Formosa (frente a Alberdi),3.12,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-12,Formosa (frente a Alberdi),3.4,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-13,Formosa (frente a Alberdi),3.64,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-14,Formosa (frente a Alberdi),3.86,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-15,Formosa (frente a Alberdi),4.05,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-16,Formosa (frente a Alberdi),4.24,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-17,Formosa (frente a Alberdi),4.44,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-18,Formosa (frente a Alberdi),4.62,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-19,Formosa (frente a Alberdi),4.74,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-20,Formosa (frente a Alberdi),4.9,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-21,Formosa (frente a Alberdi),5.03,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-22,Formosa (frente a Alberdi),5.13,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-23,Formosa (frente a Alberdi),5.25,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-24,Formosa (frente a Alberdi),5.33,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-25,Formosa (frente a Alberdi),5.4,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-26,Formosa (frente a Alberdi),5.44,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-27,Formosa (frente a Alberdi),5.49,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-28,Formosa (frente a Alberdi),5.53,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-29,Formosa (frente a Alberdi),5.57,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-30,Formosa (frente a Alberdi),5.59,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-10-31,Formosa (frente a Alberdi),5.6,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-01,Formosa (frente a Alberdi),5.58,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-02,Formosa (frente a Alberdi),5.55,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-03,Formosa (frente a Alberdi),5.58,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-04,Formosa (frente a Alberdi),5.54,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-05,Formosa (frente a Alberdi),5.53,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-06,Formosa (frente a Alberdi),5.48,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-07,Formosa (frente a Alberdi),5.36,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-08,Formosa (frente a Alberdi),5.32,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-09,Formosa (frente a Alberdi),5.33,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-10,Formosa (frente a Alberdi),5.28,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-11,Formosa (frente a Alberdi),5.22,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-12,Formosa (frente a Alberdi),5.16,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-13,Formosa (frente a Alberdi),5.1,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-14,Formosa (frente a Alberdi),5.03,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-15,Formosa (frente a Alberdi),4.96,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-16,Formosa (frente a Alberdi),4.89,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-17,Formosa (frente a Alberdi),4.81,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-18,Formosa (frente a Alberdi),4.74,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-19,Formosa (frente a Alberdi),4.7,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-20,Formosa (frente a Alberdi),4.64,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-21,Formosa (frente a Alberdi),4.58,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-22,Formosa (frente a Alberdi),4.52,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-23,Formosa (frente a Alberdi),4.49,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-24,Formosa (frente a Alberdi),4.48,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-25,Formosa (frente a Alberdi),4.52,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-26,Formosa (frente a Alberdi),4.58,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-27,Formosa (frente a Alberdi),4.72,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-28,Formosa (frente a Alberdi),4.85,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-29,Formosa (frente a Alberdi),4.97,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-11-30,Formosa (frente a Alberdi),5.12,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-01,Formosa (frente a Alberdi),5.21,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-02,Formosa (frente a Alberdi),5.42,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-03,Formosa (frente a Alberdi),5.6,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-04,Formosa (frente a Alberdi),5.75,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-05,Formosa (frente a Alberdi),5.89,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-06,Formosa (frente a Alberdi),6.05,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-07,Formosa (frente a Alberdi),6.2,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-08,Formosa (frente a Alberdi),6.33,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-09,Formosa (frente a Alberdi),6.46,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-10,Formosa (frente a Alberdi),6.6,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-11,Formosa (frente a Alberdi),6.74,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-12,Formosa (frente a Alberdi),6.9,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-13,Formosa (frente a Alberdi),7.08,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-14,Formosa (frente a Alberdi),7.27,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-15,Formosa (frente a Alberdi),7.54,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-16,Formosa (frente a Alberdi),7.77,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-17,Formosa (frente a Alberdi),8.0,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-18,Formosa (frente a Alberdi),8.2,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-19,Formosa (frente a Alberdi),8.56,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-20,Formosa (frente a Alberdi),8.78,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-21,Formosa (frente a Alberdi),9.06,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-22,Formosa (frente a Alberdi),9.3,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-23,Formosa (frente a Alberdi),9.54,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-24,Formosa (frente a Alberdi),9.76,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-25,Formosa (frente a Alberdi),9.94,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-26,Formosa (frente a Alberdi),10.11,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-27,Formosa (frente a Alberdi),10.28,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-28,Formosa (frente a Alberdi),10.4,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-29,Formosa (frente a Alberdi),10.55,diario,https://alerta.ina.gob.ar/a5/obs/puntual/series/57/observaciones
+2026-12-14,Fuerte Olimpo,6.24,prensa,https://www.rdn.com.py/2026/12/14/rio-paraguay-se-acerca-a-los-7-metros-en-asuncion
+2026-12-28,Fuerte Olimpo,6.71,prensa,https://www.ultimahora.com/crecida-de-rios-y-arroyos-en-paraguay-consecuencias-sobre-poblacion-y-comunicaciones-riberenas
+2026-12-14,Pilar,7.03,prensa,https://www.rdn.com.py/2026/12/14/rio-paraguay-se-acerca-a-los-7-metros-en-asuncion
+2026-12-19,Pilar,8.04,prensa,https://pulsoparaguayo.com/emergencia-por-inundaciones-en-paraguay-diciembre-2026-34-593-familias-afectadas-desglose-por-departamento-y-donde-pedir-asistencia/
+2026-12-25,Pilar,9.12,prensa,https://es-us.noticias.yahoo.com/r%C3%ADo-paraguay-bati%C3%B3-r%C3%A9cord-43-234034914.html
+2026-12-28,Pilar,9.49,prensa,https://www.ultimahora.com/crecida-de-rios-y-arroyos-en-paraguay-consecuencias-sobre-poblacion-y-comunicaciones-riberenas
+2026-12-29,Pilar,9.61,prensa,https://www.lanacion.com.py/pais/2026/12/29/inundaciones-afectan-a-mas-de-50000-familias-y-el-rio-paraguay-rompe-record-en-asuncion/
+2026-12-11,Rosario,6.82,prensa,https://www.rdn.com.py/2026/12/14/rio-paraguay-se-acerca-a-los-7-metros-en-asuncion
+2026-12-19,Rosario,8.52,prensa,https://pulsoparaguayo.com/emergencia-por-inundaciones-en-paraguay-diciembre-2026-34-593-familias-afectadas-desglose-por-departamento-y-donde-pedir-asistencia/
+2026-12-25,Rosario,9.14,prensa,https://es-us.noticias.yahoo.com/r%C3%ADo-paraguay-bati%C3%B3-r%C3%A9cord-43-234034914.html
+2026-12-14,Vallemí,6.72,prensa,https://www.rdn.com.py/2026/12/14/rio-paraguay-se-acerca-a-los-7-metros-en-asuncion
+2026-12-19,Vallemí,7.7,prensa,https://pulsoparaguayo.com/emergencia-por-inundaciones-en-paraguay-diciembre-2026-34-593-familias-afectadas-desglose-por-departamento-y-donde-pedir-asistencia/
+2026-12-28,Vallemí,7.4,prensa,https://www.ultimahora.com/crecida-de-rios-y-arroyos-en-paraguay-consecuencias-sobre-poblacion-y-comunicaciones-riberenas
+2026-08-31,Villeta,1.28,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-01,Villeta,1.26,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-02,Villeta,1.23,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-03,Villeta,1.2,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-04,Villeta,1.16,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-05,Villeta,1.13,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-06,Villeta,1.11,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-07,Villeta,1.09,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-08,Villeta,1.07,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-09,Villeta,1.04,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-10,Villeta,1.01,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-11,Villeta,1.0,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-12,Villeta,0.97,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-13,Villeta,0.93,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-14,Villeta,0.88,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-15,Villeta,0.88,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-16,Villeta,0.86,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-17,Villeta,0.85,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-18,Villeta,0.83,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-19,Villeta,0.87,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-20,Villeta,0.87,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-21,Villeta,0.86,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-22,Villeta,0.87,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-23,Villeta,0.87,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-24,Villeta,0.85,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-25,Villeta,0.85,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-26,Villeta,0.84,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-27,Villeta,0.83,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-28,Villeta,0.83,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-29,Villeta,0.84,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-09-30,Villeta,0.87,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-01,Villeta,0.89,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-02,Villeta,0.87,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-03,Villeta,0.85,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-04,Villeta,0.96,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-05,Villeta,0.97,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-06,Villeta,1.02,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-07,Villeta,1.09,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-08,Villeta,1.17,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-09,Villeta,1.31,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-10,Villeta,1.52,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-11,Villeta,1.85,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-12,Villeta,2.14,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-13,Villeta,2.41,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-14,Villeta,2.63,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-15,Villeta,2.81,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-16,Villeta,2.93,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-17,Villeta,3.01,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-18,Villeta,3.09,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-19,Villeta,3.14,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-20,Villeta,3.19,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-21,Villeta,3.24,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-22,Villeta,3.3,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-23,Villeta,3.34,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-24,Villeta,3.35,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-25,Villeta,3.45,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-26,Villeta,3.49,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-27,Villeta,3.5,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-28,Villeta,3.48,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-29,Villeta,3.45,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-30,Villeta,3.4,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-10-31,Villeta,3.31,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-01,Villeta,3.22,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-02,Villeta,3.16,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-03,Villeta,3.17,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-04,Villeta,3.09,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-05,Villeta,3.04,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-06,Villeta,2.98,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-07,Villeta,2.93,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-08,Villeta,2.89,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-09,Villeta,2.84,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-10,Villeta,2.77,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-11,Villeta,2.61,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-12,Villeta,2.6,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-13,Villeta,2.51,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-14,Villeta,2.44,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-15,Villeta,2.4,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-16,Villeta,2.35,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-17,Villeta,2.3,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-18,Villeta,2.3,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-19,Villeta,2.31,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-20,Villeta,2.32,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-21,Villeta,2.37,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-22,Villeta,2.41,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-23,Villeta,2.52,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-24,Villeta,2.7,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-25,Villeta,2.96,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-26,Villeta,3.19,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-27,Villeta,3.43,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-28,Villeta,3.67,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-29,Villeta,3.89,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-11-30,Villeta,4.09,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-01,Villeta,4.28,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-02,Villeta,4.59,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-03,Villeta,4.83,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-04,Villeta,5.02,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-05,Villeta,5.23,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-06,Villeta,5.39,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-07,Villeta,5.57,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-08,Villeta,5.75,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-10,Villeta,6.13,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-11,Villeta,6.3,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-12,Villeta,6.58,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-13,Villeta,6.74,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-14,Villeta,6.9,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-15,Villeta,7.15,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-16,Villeta,7.32,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-17,Villeta,7.5,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-18,Villeta,7.67,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-19,Villeta,7.96,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-20,Villeta,8.15,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-21,Villeta,8.36,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-22,Villeta,8.53,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-23,Villeta,8.67,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-24,Villeta,8.79,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-25,Villeta,8.9,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-26,Villeta,9.0,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-27,Villeta,9.09,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-28,Villeta,9.19,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
+2026-12-29,Villeta,9.27,diario,https://raw.githubusercontent.com/marcioadr88/crecidas-paraguay/HEAD/datos/sur/villeta_diarios.csv
