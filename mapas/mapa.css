@@ -1,0 +1,157 @@
+/* Interactive district maps (analisis.qmd). Light theme only, like the report. */
+.mapa-distritos {
+  --surface-1: #ffffff;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --hairline: #e7e7e7;
+  --ring: rgba(11, 11, 11, 0.10);
+  --wash: rgba(11, 11, 11, 0.05);
+  color: var(--text-primary);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  margin: 0.5rem 0 1.5rem;
+}
+
+/* Controls: one row above the map */
+.mapa-distritos .mapa-controles {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 0.5rem 1.5rem; margin-bottom: 0.6rem; font-size: 0.875rem;
+}
+.mapa-distritos .mapa-tamano {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem;
+  border: 0; margin: 0; padding: 0; min-width: 0;
+}
+.mapa-distritos .mapa-tamano legend {
+  float: left; width: auto; margin: 0 0.25rem 0 0; padding: 0;
+  font-size: 0.875rem; line-height: inherit; color: var(--text-secondary);
+}
+.mapa-distritos .mapa-tamano label { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; margin: 0; }
+.mapa-distritos .mapa-tamano input { margin: 0; width: 1rem; height: 1rem; accent-color: #191919; cursor: pointer; }
+.mapa-distritos .mapa-zoom { display: inline-flex; gap: 0.25rem; }
+.mapa-distritos .mapa-zoom button {
+  font: inherit; font-size: 0.875rem; line-height: 1; color: var(--text-primary);
+  background: var(--surface-1); border: 1px solid #c2c2c2; border-radius: 6px;
+  min-width: 2rem; height: 2rem; padding: 0 0.6rem; cursor: pointer;
+}
+.mapa-distritos .mapa-zoom button:hover { background: var(--wash); }
+.mapa-distritos .mapa-zoom button:disabled { color: #9c9c9c; cursor: default; background: var(--surface-1); }
+
+/* Legend */
+.mapa-distritos .mapa-leyenda {
+  list-style: none; margin: 0 0 0.5rem; padding: 0;
+  display: flex; flex-wrap: wrap; gap: 0.15rem 0.5rem; font-size: 0.8125rem;
+}
+.mapa-distritos .mapa-leyenda li { margin: 0; padding: 0; }
+.mapa-distritos .mapa-leyenda-item {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  font: inherit; color: var(--text-primary); background: none; border: 0;
+  border-radius: 6px; padding: 0.15rem 0.4rem; cursor: default; text-align: left;
+}
+.mapa-distritos .mapa-leyenda-item:hover,
+.mapa-distritos .mapa-leyenda-item:focus-visible { background: var(--wash); }
+.mapa-distritos .mapa-leyenda-item.vacio { color: var(--text-secondary); }
+.mapa-distritos .mapa-muestra { width: 12px; height: 12px; border-radius: 3px; flex: none; box-shadow: inset 0 0 0 1px var(--ring); }
+.mapa-distritos .mapa-leyenda-n { color: var(--text-secondary); }
+/* Legends that give counts and percentages: the values lead */
+.mapa-distritos .mapa-leyenda.con-valores .mapa-leyenda-n { color: var(--text-primary); font-weight: 600; }
+.mapa-distritos .mapa-nota.mapa-nota-leyenda { margin: -0.25rem 0 0.6rem; padding-left: 0.4rem; }
+
+/* Map */
+.mapa-distritos .mapa-marco { position: relative; }
+.mapa-distritos .mapa-svg {
+  display: block; width: 100%; height: auto; max-height: 85vh;
+  background: var(--surface-1); user-select: none; -webkit-user-select: none; touch-action: pan-y pinch-zoom;
+}
+.mapa-distritos.con-zoom .mapa-svg { cursor: grab; touch-action: none; }
+.mapa-distritos.arrastrando .mapa-svg { cursor: grabbing; }
+.mapa-distritos .mapa-distrito {
+  stroke: var(--surface-1); stroke-width: 0.6px; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; fill-rule: evenodd;
+  transform-box: view-box; transform-origin: 0 0;
+}
+.mapa-distritos.animar .mapa-distrito { transition: transform 0.9s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.2s; }
+.mapa-distritos.dimensionado .mapa-distrito { stroke-width: 1px; }
+.mapa-distritos .mapa-distrito.atenuado { opacity: 0.18; }
+.mapa-distritos .mapa-distrito:focus { outline: none; }
+/* Country silhouette under the sized districts; the outline above them in the geographic view */
+.mapa-distritos .mapa-fondo {
+  fill: #f4f4f4; stroke: #d6d6d6; stroke-width: 0.8px; vector-effect: non-scaling-stroke;
+  opacity: 0; pointer-events: none; transition: opacity 0.5s;
+}
+.mapa-distritos.dimensionado .mapa-fondo { opacity: 1; }
+.mapa-distritos.dimensionado .mapa-borde { opacity: 0; }
+.mapa-distritos .mapa-lineas-dep {
+  fill: none; stroke: rgba(25, 25, 25, 0.5); stroke-width: 0.8px; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; pointer-events: none; transition: opacity 0.4s;
+}
+.mapa-distritos .mapa-borde {
+  fill: none; stroke: #9c9c9c; stroke-width: 0.8px; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; pointer-events: none; transition: opacity 0.4s;
+}
+.mapa-distritos.dimensionado .mapa-lineas-dep { opacity: 0; }
+.mapa-distritos .mapa-resalte {
+  fill: none; stroke: var(--text-primary); stroke-width: 1.75px; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; pointer-events: none;
+  transform-box: view-box; transform-origin: 0 0;
+}
+
+/* Tooltip: values lead (strong), labels follow (secondary) */
+.mapa-distritos .mapa-tooltip {
+  position: absolute; z-index: 20; pointer-events: none;
+  min-width: 15rem; max-width: 22rem; padding: 0.6rem 0.75rem;
+  background: var(--surface-1); border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--ring), 0 6px 20px rgba(0, 0, 0, 0.12);
+  font-size: 0.8125rem; line-height: 1.35;
+}
+.mapa-distritos .mapa-tooltip[hidden] { display: none; }
+.mapa-distritos .tip-titulo { font-weight: 600; font-size: 0.9375rem; }
+.mapa-distritos .tip-sub { color: var(--text-secondary); }
+.mapa-distritos .tip-cat { display: flex; align-items: center; gap: 0.45rem; margin: 0.4rem 0 0.2rem; }
+.mapa-distritos .tip-clave { width: 14px; height: 4px; border-radius: 2px; flex: none; }
+.mapa-distritos .tip-linea { color: var(--text-secondary); }
+.mapa-distritos .tip-linea strong { color: var(--text-primary); font-weight: 600; }
+.mapa-distritos table.tip-tabla { width: 100%; border-collapse: collapse; margin: 0.35rem 0 0; font-size: 0.8125rem; }
+.mapa-distritos table.tip-tabla th,
+.mapa-distritos table.tip-tabla td { border: 0; padding: 0.1rem 0; background: none; }
+.mapa-distritos table.tip-tabla th { font-weight: 400; color: var(--text-secondary); text-align: left; padding-right: 0.75rem; }
+.mapa-distritos table.tip-tabla thead th { text-align: right; font-size: 0.75rem; padding: 0 0 0.15rem 0.75rem; border-bottom: 1px solid var(--hairline); }
+.mapa-distritos table.tip-tabla td { font-weight: 600; text-align: right; padding-left: 0.75rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Second table, one row per list (Junta): each year spans its columns, with a wider gap between the
+   years; level 0 rows (blocs, the opposition's total) are strong, level 1 rows (its lists) indented */
+.mapa-distritos table.tip-listas { margin-top: 0.6rem; font-size: 0.75rem; line-height: 1.25; }
+.mapa-distritos table.tip-listas thead th { padding-left: 0.6rem; }
+.mapa-distritos table.tip-listas thead th[scope="col"]:first-child { text-align: left; padding-left: 0; }
+.mapa-distritos table.tip-listas .tip-anios th {
+  text-align: center; padding-bottom: 0.1rem; border-bottom: 0;
+  background: linear-gradient(var(--hairline), var(--hairline)) no-repeat 0 100% / 100% 1px content-box;
+}
+.mapa-distritos table.tip-listas tbody th,
+.mapa-distritos table.tip-listas tbody td { padding-top: 0.05rem; padding-bottom: 0.05rem; }
+.mapa-distritos table.tip-listas tbody tr:first-child > * { padding-top: 0.25rem; }
+.mapa-distritos table.tip-listas td { padding-left: 0.6rem; }
+.mapa-distritos table.tip-listas .tip-inicio { padding-left: 1.1rem; }
+.mapa-distritos table.tip-listas tbody th { white-space: nowrap; }
+.mapa-distritos table.tip-listas .nivel-0 th { color: var(--text-primary); font-weight: 600; }
+.mapa-distritos table.tip-listas .nivel-1 th { padding-left: 0.7rem; }
+.mapa-distritos table.tip-listas .nivel-1 td { font-weight: 400; }
+/* A tooltip taller than the window puts its lists in two columns (mapa.js, partirTip) */
+.mapa-distritos .mapa-tooltip.tip-doble:not([hidden]) { display: flex; align-items: flex-start; gap: 1.5rem; max-width: 46rem; }
+.mapa-distritos .mapa-tooltip.tip-doble .tip-col { flex: 0 1 auto; min-width: 0; }
+.mapa-distritos .mapa-tooltip.tip-doble .tip-col + .tip-col table.tip-listas { margin-top: 0; }
+
+/* Notes and table view */
+.mapa-distritos .mapa-nota { margin: 0.4rem 0 0; font-size: 0.8125rem; color: var(--text-secondary); }
+.mapa-distritos details.mapa-tabla { margin-top: 0.6rem; font-size: 0.875rem; }
+.mapa-distritos details.mapa-tabla summary { cursor: pointer; color: var(--text-primary); }
+.mapa-distritos .mapa-tabla-scroll { max-height: 28rem; overflow: auto; margin-top: 0.4rem; border-top: 1px solid var(--hairline); }
+.mapa-distritos .mapa-tabla table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; margin: 0; }
+.mapa-distritos .mapa-tabla th,
+.mapa-distritos .mapa-tabla td { padding: 0.2rem 0.5rem; border-bottom: 1px solid var(--hairline); text-align: left; background: var(--surface-1); }
+.mapa-distritos .mapa-tabla thead th { position: sticky; top: 0; font-weight: 600; z-index: 1; }
+.mapa-distritos .mapa-tabla td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.mapa-distritos .mapa-tabla .tip-clave { display: inline-block; vertical-align: middle; margin-right: 0.4rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mapa-distritos.animar .mapa-distrito,
+  .mapa-distritos .mapa-fondo,
+  .mapa-distritos .mapa-lineas-dep { transition: none; }
+}

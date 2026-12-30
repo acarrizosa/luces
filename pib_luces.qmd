@@ -1,0 +1,820 @@
+---
+title: "PIB municipal estimado con luces nocturnas"
+subtitle: "Los 263 distritos de Paraguay en cuatro momentos, entre las elecciones municipales de 2021 y 2026"
+author: Andrés Carrizosa
+lang: es
+format:
+     html:
+          embed-resources: true
+          toc: true
+          toc-depth: 3
+          number-sections: true
+          code-fold: show
+          code-tools: true
+          fig-format: png
+          fig-dpi: 170
+date: today
+echo: false
+warning: false
+---
+
+# Propósito
+
+Este documento estima el producto interno bruto (PIB) de cada uno de los 263 distritos (municipios) de Paraguay a partir de la luz que emiten de noche, observada por satélite. No hay estadísticas oficiales de PIB municipal: el Banco Central del Paraguay (BCP) publica el PIB de los 17 departamentos y de Asunción en sus *Cuentas Regionales Anuales*, y no baja más. La luz nocturna permite repartir el PIB de cada departamento entre sus distritos, porque crece con la actividad económica: con la población, el comercio, la industria y la infraestructura (Henderson, Storeygard y Weil, 2012; Chen y Nordhaus, 2011).
+
+La estimación se hace para cuatro momentos alrededor de las elecciones municipales (@tbl-momentos). El documento muestra las siete imágenes satelitales que se usaron, con su fuente; detalla el método; y exporta los resultados a `0_data/procesados/pib_municipal_luces_2021_2026.csv`, con los códigos de departamento y distrito del TSJE para unirlos a los resultados electorales.
+
+```{python}
+#| label: setup
+#| code-summary: "Librerías, rutas y funciones auxiliares"
+import json
+import re
+import unicodedata
+from collections import defaultdict
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+from matplotlib.collections import LineCollection
+from matplotlib.colors import LinearSegmentedColormap, LogNorm, TwoSlopeNorm
+from matplotlib.patches import Patch, Rectangle
+from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
+
+DATA = Path("0_data")
+LUCES = DATA / "luces"
+OUT = DATA / "procesados"
+RES = 240              # píxeles por grado: 15 segundos de arco
+R_TIERRA = 6371.0088   # radio medio de la Tierra, en km
+# Capa de los compuestos de NASA que se usa (ver "Calidad de las imágenes")
+CAPA = "aa"
+NOMBRE_CAPA = {"nn": "NearNadir_Composite_Snow_Free", "aa": "AllAngle_Composite_Snow_Free"}
+DOI = {"VNP46A3": "10.5067/VIIRS/VNP46A3.002", "VNP46A4": "10.5067/VIIRS/VNP46A4.002"}
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+         "septiembre", "octubre", "noviembre", "diciembre"]
+
+# Los cuatro momentos: compuesto mensual que los mide, compuesto anual que marca las luces
+# estables y año del PIB que se reparte
+MOMENTOS = pd.DataFrame(
+    [("2021_09", "Un mes antes de las elecciones de 2021", "2021-09", "2021", 2021),
+     ("2021_11", "Un mes después de las elecciones de 2021", "2021-11", "2021", 2021),
+     ("2024_04", "Dos años y medio después de las elecciones de 2021", "2024-04", "2024", 2024),
+     ("2026_09", "Un mes antes de las elecciones de 2026", "2026-09", "2025", 2026)],
+    columns=["momento", "nombre", "mensual", "anual", "anio_pib"])
+
+
+def periodo(etiqueta: str) -> str:
+    """'2021-09' -> 'septiembre de 2021'; '2021' -> '2021'."""
+    if "-" in etiqueta:
+        anio, mes = etiqueta.split("-")
+        return f"{MESES[int(mes) - 1]} de {anio}"
+    return etiqueta
+
+
+def num(x, d=1) -> str:
+    """Número con el formato paraguayo: 1.234,5."""
+    return f"{x:,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def tabla(df, digits=2):
+    """Muestra una tabla sin el índice, con los decimales redondeados (formato 1.234,56)."""
+    codigos = [c for c in ["anio", "dep_cod", "dis_cod"] if c in df.columns]
+    return (df.style.format(precision=digits, decimal=",", thousands=".")
+            .format("{}", subset=codigos)
+            .hide(axis="index"))
+
+
+def clave(s) -> str:
+    """Clave de nombre para emparejar: mayúsculas, sin tildes ni puntuación."""
+    s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().upper()
+    return re.sub(r"\s+", " ", re.sub(r"[^A-Z0-9]+", " ", s)).strip()
+
+
+# Nombres de departamento del TSJE y del BCP que no coinciden con los del INE
+DEP_OTROS = {"CAPITAL": "ASUNCION", "PDTE HAYES": "PRESIDENTE HAYES"}
+# Distritos que el INE nombra distinto que el TSJE: (dep_cod, dis_cod) -> nombre del INE
+# (la misma lista que en analisis.qmd)
+ALIAS_INE = {
+    (1, 2): "Azote'y", (1, 4): "Sargento José Félix López", (1, 9): "Yby Yaú",
+    (2, 5): "Capiibary", (2, 9): "General Elizardo Aquino", (2, 11): "General Francisco Isidoro Resquín",
+    (3, 1): "Primero de Marzo",
+    (4, 3): "Capitán Mauricio José Troche", (4, 7): "Doctor Bottrell", (4, 11): "Gral. Eugenio A. Garay",
+    (4, 19): "José Fassardi", (4, 21): "Mbocayaty", (4, 31): "Yataity",
+    (5, 9): "Dr. J. Eulogio Estigarribia", (5, 11): "Dr. Juan Manuel Frutos",
+    (5, 17): "Mariscal Francisco Solano López",
+    (6, 5): "Dr. Moisés S. Bertoni", (6, 7): "Yegros", (6, 9): "Gral. Higinio Morinigo",
+    (7, 35): "Mayor Julio Dionisio Otaño",
+    (8, 0): "San Juan Bautista de las Misiones", (8, 17): "Yabebyry",
+    (9, 9): "Caballero", (9, 21): "Roque Gonzalez de Santa Cruz", (9, 25): "Tebicuary-mí",
+    (10, 1): "Dr. Juan León Mallorquín",
+    (11, 19): "Mariano Roque Alonso",
+    (12, 7): "Gral. José Eduvigis Díaz", (12, 17): "Mayor José Dejesús Martínez",
+    (12, 21): "San Juan Bautista de Ñeembucú",
+    (13, 0): "Pedro Juan Caballero",
+    (14, 9): "La Paloma del Espíritu Santo", (14, 13): "Villa Curuguaty", (14, 14): "Puerto Adela",
+    (14, 17): "Ypejhú", (14, 18): "Ybyrarobaná",
+    (15, 3): "José Falcón", (15, 4): "General José María Bruguez",
+    (15, 9): "Tte. 1° Manuel Irala Fernández", (15, 11): "Teniente Esteban Martínez",
+    (17, 3): "Mariscal José Félix Estigarribia",
+}
+```
+
+# Momentos y fechas
+
+| Momento | Fecha de referencia | Imagen satelital | PIB que se reparte |
+|---|---|---|---|
+| Un mes antes de las elecciones de 2021 | 10 de septiembre de 2021 | Compuesto mensual de septiembre de 2021 | 2021 |
+| Un mes después de las elecciones de 2021 | 10 de noviembre de 2021 | Compuesto mensual de noviembre de 2021 | 2021 |
+| Dos años y medio después de las elecciones de 2021 | 10 de abril de 2024 | Compuesto mensual de abril de 2024 | 2024 |
+| Un mes antes de las elecciones de 2026 | 4 de septiembre de 2026 | Compuesto mensual de septiembre de 2026 | 2026 (proyección) |
+
+: Los cuatro momentos de la estimación {#tbl-momentos}
+
+Las elecciones municipales fueron el 10 de octubre de 2021 y el 4 de octubre de 2026, la fecha que [fijó el TSJE](https://www.ultimahora.com/las-elecciones-municipales-seran-4-de-octubre-de-2026). Las fechas de referencia se cuentan desde esas elecciones: un mes antes, un mes después y, para el tercer momento, 30 meses después del 10 de octubre de 2021, es decir, el 10 de abril de 2024.
+
+La NASA publica compuestos de meses calendario completos, así que cada momento usa el compuesto del mes que contiene su fecha de referencia. Un mes es el período más corto con una imagen confiable: las imágenes diarias tienen huecos por nubes y cambian con la luna, mientras que el compuesto mensual promedia todas las noches válidas del mes.
+
+El PIB es un flujo anual, así que cada momento reparte el PIB del año en que cae. Septiembre y noviembre de 2021 reparten el mismo PIB de 2021; solo cambia la luz con que se reparte. Para septiembre de 2026 el año todavía no terminó y se usa la proyección del FMI.
+
+# Fuentes
+
+## Imágenes satelitales
+
+Las imágenes vienen del producto **Black Marble** de la NASA, colección 2 (Román et al., 2018; Wang et al., 2022), descargadas del archivo LAADS DAAC de la NASA:
+
+- **VNP46A3**, compuestos mensuales: [doi:10.5067/VIIRS/VNP46A3.002](https://doi.org/10.5067/VIIRS/VNP46A3.002);
+- **VNP46A4**, compuestos anuales: [doi:10.5067/VIIRS/VNP46A4.002](https://doi.org/10.5067/VIIRS/VNP46A4.002).
+
+Cada compuesto se distribuye en teselas de 10° × 10°, y Paraguay ocupa cuatro: h11v10, h12v10, h11v11 y h12v11. En total se usaron 28 archivos (@tbl-archivos). La descarga es gratuita con una cuenta de NASA Earthdata. El script `0_data/luces/preparar_luces.py` descarga los archivos, une las cuatro teselas de cada compuesto y guarda una ventana alrededor de Paraguay en `0_data/luces/`.
+
+```{python}
+#| label: compuestos
+#| code-summary: "Leer los compuestos de NASA"
+def leer(etiqueta: str) -> dict:
+    with np.load(LUCES / f"vnp46_{etiqueta}.npz") as f:
+        return {k: f[k] for k in f.files}
+
+COMP = {e: leer(e) for e in [*MOMENTOS["mensual"], *MOMENTOS["anual"].unique()]}
+```
+
+```{python}
+#| label: tbl-archivos
+#| tbl-cap: "Archivos de NASA usados. Cada enlace lleva al archivo en LAADS DAAC (requiere una cuenta gratuita de NASA Earthdata)."
+filas = []
+for e, c in COMP.items():
+    uso = ("estimación de " + periodo(e) if str(c["producto"]) == "VNP46A3"
+           else f"máscara y calibración, {e}")
+    for nombre, enlace, peso in zip(c["archivos"], c["enlaces"], c["bytes"]):
+        filas.append({"Producto": str(c["producto"]), "Período": periodo(e), "Uso": uso,
+                      "Tesela": re.search(r"h\d\dv\d\d", str(nombre)).group(),
+                      "Archivo": f'<a href="{enlace}">{nombre}</a>', "MB": peso / 1e6})
+tabla(pd.DataFrame(filas), digits=0)
+```
+
+## Otros datos
+
+| Dato | Fuente | Uso |
+|---|---|---|
+| Límites de los 263 distritos | Instituto Nacional de Estadística (INE), 2022, publicados por OCHA en HDX: [Paraguay - Subnational Administrative Boundaries](https://data.humdata.org/dataset/cod-ab-pry) (CC BY-IGO) | Asignar cada píxel a un distrito |
+| PIB por departamento | BCP, [Cuentas Regionales Anuales](https://www.bcp.gov.py/en/cuentas-regionales-anuales-), anexo estadístico de la serie 2021–2025 (año base 2014), hoja *PIB_corriente*: PIB a precios corrientes de los 17 departamentos y Asunción. 2024 y 2025 son cifras preliminares | Total de cada departamento y calibración |
+| PIB nacional y tipo de cambio | BCP, a través del FMI: [World Economic Outlook de octubre de 2026](https://data.imf.org/en/datasets/IMF.RES:WEO). 2021–2025 son datos observados del BCP; 2026 es una proyección del FMI | Total nacional, dólares y precios constantes |
+| Códigos de departamento y distrito | TSJE, resultados municipales de 2021 y 2026 (`0_data/procesados/fragmentacion_municipal_2021_2026.csv`, de `analisis.qmd`) | Unir con los datos electorales |
+| Fechas de las elecciones | TSJE; la de 2026 según [Última Hora](https://www.ultimahora.com/las-elecciones-municipales-seran-4-de-octubre-de-2026) y [Swissinfo/EFE](https://www.swissinfo.ch/spa/el-ente-electoral-fija-para-el-4-de-octubre-de-2026-los-comicios-municipales-en-paraguay/89686312) | Definir los momentos |
+
+: Fuentes que no son imágenes {#tbl-fuentes}
+
+`0_data/pib/preparar_pib_nacional.py` descarga el PIB nacional de la API del FMI y lo guarda en `0_data/pib/pib_nacional_fmi_weo.csv` (@tbl-pib-nacional). `0_data/pib/preparar_pib_departamental.py` lee el archivo de las Cuentas Regionales del BCP y guarda el PIB de cada departamento en `0_data/pib/pib_departamental_bcp.csv`.
+
+```{python}
+#| label: tbl-pib-nacional
+#| tbl-cap: "PIB nacional usado (FMI, World Economic Outlook, octubre de 2026). El tipo de cambio es el implícito: PIB en guaraníes dividido por PIB en dólares."
+nac = pd.read_csv(DATA / "pib" / "pib_nacional_fmi_weo.csv").set_index("anio")
+nac["tipo_cambio"] = nac["pib_corriente_millones_gs"] / nac["pib_corriente_millones_usd"]
+nac["deflactor"] = nac["pib_corriente_millones_gs"] / nac["pib_constante_millones_gs_2014"]
+anios_pib = sorted(set(MOMENTOS["anio_pib"]))
+tabla(nac.loc[anios_pib, ["pib_corriente_millones_gs", "pib_corriente_millones_usd",
+                          "pib_constante_millones_gs_2014", "tipo_cambio", "dato"]]
+      .reset_index()
+      .rename(columns={"anio": "Año", "pib_corriente_millones_gs": "Millones de ₲ corrientes",
+                       "pib_corriente_millones_usd": "Millones de USD",
+                       "pib_constante_millones_gs_2014": "Millones de ₲ de 2014",
+                       "tipo_cambio": "₲ por USD", "dato": "Dato"}), digits=0)
+```
+
+# Metodología
+
+## Qué mide cada imagen
+
+El radiómetro VIIRS del satélite Suomi NPP pasa sobre Paraguay todas las noches, cerca de la 1:30 hora local, y su banda día/noche mide la luz que sube desde el suelo. La NASA procesa esas pasadas en el producto Black Marble:
+
+1. descarta los píxeles cubiertos por nubes y corrige la luz de la luna reflejada en el suelo y el efecto de la atmósfera;
+2. en cada píxel, descarta las noches atípicas, las que quedan a más de 1,5 rangos intercuartílicos del resto (relámpagos, incendios breves, errores);
+3. promedia las noches que quedan, en compuestos mensuales (VNP46A3) y anuales (VNP46A4);
+4. pone en cero los valores menores a 0,5 nW·cm⁻²·sr⁻¹ (nanovatios por centímetro cuadrado y estereorradián), que no se distinguen del ruido.
+
+Cada píxel mide 15 segundos de arco: en la latitud de Paraguay, unos 463 m de norte a sur y 425 m de este a oeste. Cada compuesto trae varias capas según el ángulo desde el que el satélite vio cada píxel: casi en vertical (`NearNadir`, ángulo de visión de 0° a 20°), oblicuo (`OffNadir`) o cualquiera (`AllAngle`). Esta estimación usa `{python} NOMBRE_CAPA[CAPA]`, que promedia las observaciones `{python} "tomadas casi en vertical" if CAPA == "nn" else "de todos los ángulos de visión"`. El paquete [blackmarbler](https://cran.r-project.org/web/packages/blackmarbler/blackmarbler.pdf) del Banco Mundial usa por defecto la capa cercana al nadir, pero en Paraguay esa capa reúne pocas noches por mes y resulta mucho más inestable; la sección [Calidad de las imágenes](#sec-calidad) muestra la comparación. *Snow_Free* indica que excluye las noches con nieve, que en Paraguay no hay.
+
+Cada píxel trae además un indicador de calidad: 0 si el valor promedia más de tres noches válidas, 1 si promedia tres o menos, y 2 si no hubo ninguna noche válida y la NASA completó el valor con datos anteriores del mismo píxel.
+
+## Máscara de luces estables
+
+Un compuesto mensual todavía puede contener luz pasajera. Septiembre está en plena temporada de quemas, y en el Chaco y el norte de la Región Oriental hay incendios que duran varias noches y sobreviven al filtro de noches atípicas. Para no confundirlos con actividad económica, solo se suma la luz de los píxeles que también tienen luz en el compuesto anual (luz estable). Septiembre y noviembre de 2021 usan el compuesto anual de 2021; abril de 2024, el de 2024; y septiembre de 2026, el de 2025, el último publicado.
+
+## Huecos en las imágenes
+
+Cuando un píxel no tiene valor en el compuesto mensual (estuvo nublado todo el mes y la NASA no pudo completarlo), se usa su valor en el compuesto anual del mismo año. La sección [Calidad de las imágenes](#sec-calidad) muestra qué parte de la luz de cada momento proviene de noches del propio mes, del relleno de la NASA y de este relleno anual.
+
+## Suma de luces por distrito
+
+La luz de cada distrito $i$ en el momento $t$ es la suma de la radiancia de sus píxeles con luz estable, ponderada por el área de cada píxel:
+
+$$
+\text{SOL}_{i,t} = \sum_{p \in i} L_{p,t}\, M_{p,t}\, a_p
+$$
+
+donde $L_{p,t}$ es la radiancia del píxel $p$ en el compuesto mensual del momento $t$ (nW·cm⁻²·sr⁻¹), $M_{p,t}$ vale 1 si el píxel tiene luz estable y 0 si no, y $a_p$ es el área del píxel en km². El área se reduce hacia el sur con la latitud $\varphi_p$ del píxel: $a_p = \left(R\,\frac{\pi}{180 \cdot 240}\right)^2 \cos\varphi_p$, con $R$ = 6.371 km. Cada píxel se asigna al distrito que contiene su centro. SOL viene del inglés *sum of lights*, el nombre habitual de esta medida.
+
+## Del departamento al distrito
+
+El PIB de cada departamento $d$ se reparte entre sus distritos según su luz:
+
+$$
+\widehat{\text{PIB}}_{i,t} = \text{PIB}_{d,t} \times \frac{\text{SOL}_{i,t}^{\,\beta}}{\sum_{j \in d} \text{SOL}_{j,t}^{\,\beta}}
+$$
+
+Así, el PIB estimado de los distritos de cada departamento suma exactamente el PIB oficial del departamento, y la luz solo decide cómo se reparte adentro. Esto limita el sesgo más importante de las luces. Subestiman la producción agropecuaria, porque un campo de soja o una estancia casi no se iluminan, y sobrestiman los servicios urbanos. Repartido directamente por la luz, el PIB nacional se movería de los departamentos agropecuarios a los más urbanos (la @tbl-departamentos compara la parte de cada departamento en el PIB y en la luz). Con el anclaje departamental, el sesgo queda reducido al reparto dentro de cada departamento (Doll, Muller y Morley, 2006; Bundervoet, Maiyo y Sanghi, 2015). Asunción es a la vez departamento y distrito, así que su PIB es directamente el oficial.
+
+El PIB de cada departamento es el PIB nacional del año del momento por la participación del departamento en las Cuentas Regionales del BCP de ese año:
+
+$$
+\text{PIB}_{d,t} = \text{PIB}_{t} \times \frac{\text{CRA}_{d,y}}{\sum_{k} \text{CRA}_{k,y}}
+$$
+
+Se usan participaciones y no los valores de las Cuentas Regionales directamente para que los cuatro momentos sumen el PIB nacional de la misma fuente. Para 2026, que todavía no tiene Cuentas Regionales, $y$ es el último año publicado.
+
+Un distrito sin ningún píxel con luz estable recibiría PIB cero. Para evitarlo, su SOL se lleva a un mínimo: un píxel en el umbral de detección, 0,5 nW·cm⁻²·sr⁻¹ por el área media de un píxel.
+
+## Calibración de β {#sec-metodo-beta}
+
+El exponente β indica cómo crece el PIB con la luz. Con β = 1, el PIB se reparte en proporción exacta a la luz; con β < 1, los distritos más iluminados reciben una parte del PIB menor que su parte de la luz, porque la luz crece más rápido que el PIB en los centros urbanos. β se estima con los 18 departamentos (los 17 departamentos y Asunción), regresando el logaritmo del PIB departamental de las Cuentas Regionales sobre el logaritmo de la luz del compuesto anual, con un efecto fijo por año $\alpha_y$:
+
+$$
+\ln \text{PIB}_{d,y} = \alpha_y + \beta \ln \text{SOL}_{d,y} + \varepsilon_{d,y}
+$$
+
+Los errores estándar se agrupan por departamento, porque un mismo departamento aparece en varios años. La regla se fijó antes de ver el resultado: si el intervalo de confianza del 95 % de β incluye 1, se usa β = 1 (reparto proporcional); si no, se usa el β estimado.
+
+## Unidades
+
+El PIB estimado se expresa de tres formas:
+
+- en **guaraníes corrientes** del año de cada momento: 2021, 2021, 2024 y 2026;
+- en **dólares**, al tipo de cambio implícito del año (@tbl-pib-nacional);
+- en **guaraníes constantes de 2014**, con el deflactor implícito del PIB nacional, el mismo para todos los distritos. Esta es la medida para comparar momentos, porque descuenta la inflación.
+
+```{python}
+#| label: distritos
+#| code-summary: "Distritos en la grilla de 15 segundos y sus códigos del TSJE"
+z = np.load(LUCES / "distritos_15s.npz")
+ids, r0, c0 = z["ids"], int(z["r0"]), int(z["c0"])
+dist = pd.DataFrame({"pcode_ine": z["pcode"], "distrito_ine": z["distrito"], "dep_pcode": z["dep_pcode"],
+                     "departamento_ine": z["departamento"], "area_km2": z["area_km2"]})
+N = len(dist)
+dentro = ids > 0
+lat_filas = 90 - (r0 + np.arange(ids.shape[0]) + 0.5) / RES
+AREA = ((R_TIERRA * np.pi / 180 / RES) ** 2 * np.cos(np.deg2rad(lat_filas)))[:, None]  # km², por fila
+EXTENT = (-180 + c0 / RES, -180 + (c0 + ids.shape[1]) / RES, 90 - (r0 + ids.shape[0]) / RES, 90 - r0 / RES)
+
+
+def por_distrito(x) -> np.ndarray:
+    """Suma por distrito de un arreglo del tamaño de la ventana (NaN cuenta como cero)."""
+    x = np.nan_to_num(np.broadcast_to(x, ids.shape), nan=0.0)
+    return np.bincount(ids.ravel(), weights=x.ravel(), minlength=N + 1)[1:]
+
+
+# Códigos y nombres del TSJE (los de 2026) y si el distrito ya existía en 2021
+frag = pd.read_csv(OUT / "fragmentacion_municipal_2021_2026.csv",
+                   usecols=["anio", "dep_cod", "des_departamento", "dis_cod", "des_distrito"])
+tsje = (frag.sort_values("anio").drop_duplicates(["dep_cod", "dis_cod"], keep="last")
+        .rename(columns={"des_departamento": "departamento", "des_distrito": "distrito"}))
+en_2021 = set(map(tuple, frag.loc[frag["anio"] == 2021, ["dep_cod", "dis_cod"]].to_numpy()))
+tsje["existe_2021"] = [(d, s) in en_2021 for d, s in zip(tsje["dep_cod"], tsje["dis_cod"])]
+tsje["k_dep"] = tsje["departamento"].map(clave).replace(DEP_OTROS)
+tsje["k_dis"] = [clave(ALIAS_INE.get((d, s), n))
+                 for d, s, n in zip(tsje["dep_cod"], tsje["dis_cod"], tsje["distrito"])]
+dist["k_dep"] = dist["departamento_ine"].map(clave)
+dist["k_dis"] = dist["distrito_ine"].map(clave)
+dist = dist.merge(tsje[["dep_cod", "dis_cod", "departamento", "distrito", "existe_2021", "k_dep", "k_dis"]],
+                  on=["k_dep", "k_dis"], how="left", validate="one_to_one")
+assert dist["dis_cod"].notna().all() and len(tsje) == N, "hay distritos sin emparejar"
+dist[["dep_cod", "dis_cod"]] = dist[["dep_cod", "dis_cod"]].astype(int)
+nuevos = dist.loc[~dist["existe_2021"], "distrito_ine"].tolist()
+```
+
+# Imágenes utilizadas
+
+Las siete figuras siguientes son las imágenes usadas, recortadas a una ventana alrededor de Paraguay y con la misma escala de color, logarítmica, para poder compararlas. La luz fuera de Paraguay (Argentina, Brasil y Bolivia) aparece atenuada: está en la imagen, pero no entra en la estimación. Los paneles de la derecha amplían Gran Asunción y Ciudad del Este, donde se concentra buena parte de la luz del país. Las líneas grises son los límites departamentales y, en los paneles ampliados, los distritales. La escala llega hasta el valor más alto de los compuestos anuales; lo que lo supera aparece en blanco y, en los compuestos mensuales, son sobre todo incendios, que la máscara de luces estables descarta.
+
+```{python}
+#| label: figuras-funciones
+#| code-summary: "Funciones para dibujar las imágenes"
+def lineas_limites():
+    """Límites departamentales (con el borde nacional) y distritales, como líneas lon/lat."""
+    topo = json.loads((DATA / "geo" / "distritos_paraguay.topojson").read_text())
+    arcos = [np.asarray(a, dtype=float) for a in topo["arcs"]]
+    deps, usos = defaultdict(set), defaultdict(int)
+    for g in topo["objects"]["distritos"]["geometries"]:
+        for anillo in g["arcs"]:
+            for a in anillo:
+                k = a if a >= 0 else ~a
+                deps[k].add(g["properties"]["dep_ine"])
+                usos[k] += 1
+    dep = [arcos[k] for k in range(len(arcos)) if usos[k] == 1 or len(deps[k]) > 1]
+    dis = [arcos[k] for k in range(len(arcos)) if usos[k] > 1 and len(deps[k]) == 1]
+    return dep, dis
+
+
+LIN_DEP, LIN_DIS = lineas_limites()
+ASPECTO = 1 / np.cos(np.deg2rad(23.4))  # para que un km mida lo mismo en ambos ejes
+ZOOMS = [("Gran Asunción", (-57.76, -57.26, -25.54, -25.14)),
+         ("Ciudad del Este", (-54.82, -54.47, -25.64, -25.36))]
+FONDO, SIN_DATO = "#14141f", "#5d6d82"
+CMAP_LUZ = LinearSegmentedColormap.from_list(
+    "luz", ["#2a2418", "#6b4a0c", "#b07800", "#e8b100", "#ffe08a", "#ffffff"]
+).with_extremes(under=FONDO, bad=SIN_DATO, over="#ffffff")
+# Tope de la escala: el valor más alto dentro de Paraguay en los compuestos anuales (luz estable),
+# redondeado. Lo que lo supera en los mensuales (sobre todo incendios) se ve blanco.
+_tope = max(np.nanmax(np.where(dentro, COMP[e][f"{CAPA}_rad"], np.nan)) for e in MOMENTOS["anual"].unique())
+VMAX = next(v for v in [50, 100, 200, 300, 500, 1000, 2000, 1e9] if v >= _tope)
+NORM_LUZ = LogNorm(vmin=0.5, vmax=VMAX)
+ATENUAR = np.zeros(ids.shape + (4,), dtype=np.uint8)
+ATENUAR[~dentro] = (0, 0, 0, 150)
+
+
+def figura_luces(etiqueta: str, titulo: str):
+    """Una imagen de NASA: Paraguay completo y dos ampliaciones."""
+    c = COMP[etiqueta]
+    rad = c[f"{CAPA}_rad"].astype(float)
+    vista = np.where(rad > 0, rad, 0.1)  # cero: color de fondo; NaN: sin dato
+    vista[np.isnan(rad)] = np.nan
+    fig = plt.figure(figsize=(10, 7.6))
+    ejes = [(fig.add_axes((0.005, 0.16, 0.60, 0.73)), None),
+            (fig.add_axes((0.625, 0.54, 0.365, 0.35)), ZOOMS[0]),
+            (fig.add_axes((0.625, 0.16, 0.365, 0.35)), ZOOMS[1])]
+    for ax, zoom in ejes:
+        im = ax.imshow(vista, extent=EXTENT, cmap=CMAP_LUZ, norm=NORM_LUZ,
+                       interpolation="antialiased", interpolation_stage="rgba")
+        ax.imshow(ATENUAR, extent=EXTENT, interpolation="nearest")
+        ax.add_collection(LineCollection(LIN_DEP, colors="#a3abb5", linewidths=0.5 if zoom is None else 0.9))
+        if zoom is None:
+            ax.set_xlim(EXTENT[:2]); ax.set_ylim(EXTENT[2:])
+            for _, (x0, x1, y0, y1) in ZOOMS:
+                ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, edgecolor="#e6e9ee", linewidth=0.8))
+        else:
+            ax.add_collection(LineCollection(LIN_DIS, colors="#8a929c", linewidths=0.5))
+            ax.set_xlim(zoom[1][:2]); ax.set_ylim(zoom[1][2:])
+            ax.set_title(zoom[0], fontsize=9, loc="left", color="#333333", pad=3)
+        ax.set_aspect(ASPECTO)
+        ax.set_xticks([]); ax.set_yticks([])
+        for s in ax.spines.values():
+            s.set_color("#c8ccd2")
+    # escala de 100 km en el panel principal
+    ax0 = ejes[0][0]
+    x0, y0 = EXTENT[0] + 0.35, EXTENT[2] + 0.35
+    dx = 100 / (R_TIERRA * np.pi / 180 * np.cos(np.deg2rad(y0)))
+    ax0.plot([x0, x0 + dx], [y0, y0], color="#e6e9ee", linewidth=2, solid_capstyle="butt")
+    ax0.text(x0 + dx / 2, y0 + 0.12, "100 km", color="#e6e9ee", fontsize=8, ha="center")
+    cax = fig.add_axes((0.05, 0.105, 0.42, 0.018))
+    ticks = [t for t in [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000] if t <= VMAX]
+    ticks = ticks if ticks[-1] == VMAX else ticks + [VMAX]
+    cb = fig.colorbar(im, cax=cax, orientation="horizontal", extend="max", ticks=ticks)
+    cb.ax.set_xticklabels([num(t, 1 if t < 1 else 0) for t in ticks], fontsize=8)
+    cb.set_label("Radiancia (nW·cm⁻²·sr⁻¹), escala logarítmica", fontsize=8.5)
+    cb.outline.set_edgecolor("#c8ccd2")
+    fig.legend(handles=[Patch(facecolor=FONDO, label="Sin luz (menos de 0,5)"),
+                        Patch(facecolor=SIN_DATO, label="Sin dato en el período")],
+               loc="lower left", bbox_to_anchor=(0.50, 0.07), frameon=False, fontsize=8)
+    producto = str(c["producto"])
+    teselas = ", ".join(sorted(re.search(r"h\d\dv\d\d", str(a)).group() for a in c["archivos"]))
+    fig.text(0.005, 0.955, titulo, fontsize=12.5, fontweight="bold", color="#222222")
+    fig.text(0.005, 0.925, f"NASA Black Marble {producto}, {periodo(etiqueta)}, capa {NOMBRE_CAPA[CAPA]}",
+             fontsize=9.5, color="#444444")
+    fig.text(0.005, 0.012,
+             f"Fuente: NASA Black Marble {producto} colección 2 (doi:{DOI[producto]}), LAADS DAAC; "
+             f"teselas {teselas}. Límites: INE 2022 (OCHA HDX). Elaboración propia.",
+             fontsize=7.5, color="#555555")
+    plt.show()
+```
+
+## Compuestos mensuales: los cuatro momentos
+
+```{python}
+#| label: fig-luz-2021-09
+#| fig-cap: "Compuesto mensual VNP46A3 de septiembre de 2021, un mes antes de las elecciones municipales del 10 de octubre de 2021."
+figura_luces("2021-09", "Septiembre de 2021: un mes antes de las elecciones de 2021")
+```
+
+```{python}
+#| label: fig-luz-2021-11
+#| fig-cap: "Compuesto mensual VNP46A3 de noviembre de 2021, un mes después de las elecciones municipales de 2021."
+figura_luces("2021-11", "Noviembre de 2021: un mes después de las elecciones de 2021")
+```
+
+```{python}
+#| label: fig-luz-2024-04
+#| fig-cap: "Compuesto mensual VNP46A3 de abril de 2024, dos años y medio después de las elecciones municipales de 2021."
+figura_luces("2024-04", "Abril de 2024: dos años y medio después de las elecciones de 2021")
+```
+
+```{python}
+#| label: fig-luz-2026-09
+#| fig-cap: "Compuesto mensual VNP46A3 de septiembre de 2026, un mes antes de las elecciones municipales del 4 de octubre de 2026."
+figura_luces("2026-09", "Septiembre de 2026: un mes antes de las elecciones de 2026")
+```
+
+## Compuestos anuales: luces estables y calibración
+
+```{python}
+#| label: fig-luz-2021
+#| fig-cap: "Compuesto anual VNP46A4 de 2021: máscara de luces estables de septiembre y noviembre de 2021, y calibración de β."
+figura_luces("2021", "2021: compuesto anual")
+```
+
+```{python}
+#| label: fig-luz-2024
+#| fig-cap: "Compuesto anual VNP46A4 de 2024: máscara de luces estables de abril de 2024, y calibración de β."
+figura_luces("2024", "2024: compuesto anual")
+```
+
+```{python}
+#| label: fig-luz-2025
+#| fig-cap: "Compuesto anual VNP46A4 de 2025: máscara de luces estables de septiembre de 2026 (el compuesto de 2026 todavía no está publicado), y calibración de β."
+figura_luces("2025", "2025: compuesto anual")
+```
+
+## Calidad de las imágenes {#sec-calidad}
+
+```{python}
+#| label: calidad
+#| code-summary: "Origen de la luz de cada momento, en las dos capas"
+def origen_luz(mo, capa: str) -> dict:
+    """Qué parte de la luz estable de Paraguay tiene, en el compuesto mensual, un valor de noches
+    del mes, uno completado por la NASA o ninguno. Cada píxel pesa por su luz anual."""
+    m, a = COMP[mo.mensual], COMP[mo.anual]
+    anual = np.nan_to_num(a[f"{capa}_rad"])
+    peso = np.where(dentro & (anual > 0), anual, 0) * AREA
+    rad, q = m[f"{capa}_rad"], m[f"{capa}_q"]
+    con = np.isfinite(rad)
+    total = peso.sum()
+    # luz del mes que cae fuera de la máscara (incendios y otras luces pasajeras)
+    luz_mes = np.where(dentro & con, rad, 0) * AREA
+    return {"Momento": periodo(mo.mensual),
+            "Más de 3 noches": 100 * peso[con & (q == 0)].sum() / total,
+            "1 a 3 noches": 100 * peso[con & (q == 1)].sum() / total,
+            "Completado por NASA": 100 * peso[con & (q == 2)].sum() / total,
+            "Sin dato": 100 * peso[~con].sum() / total,
+            "Luz fuera de la máscara": 100 * luz_mes[~(anual > 0)].sum() / luz_mes.sum()}
+
+
+calidad = {capa: pd.DataFrame([origen_luz(mo, capa) for mo in MOMENTOS.itertuples()]) for capa in NOMBRE_CAPA}
+```
+
+La @tbl-calidad muestra, para cada momento y cada una de las dos capas principales, de dónde sale la luz estable: qué parte de ella (ponderada por la luz anual de cada píxel) tiene en el compuesto mensual un valor que promedia más de tres noches del mes, uno que promedia entre una y tres, uno que la NASA completó con datos anteriores, o ningún valor. La última columna es la parte de la luz del mes que cae fuera de la máscara de luces estables y que, por lo tanto, no se usa.
+
+```{python}
+#| label: tbl-calidad
+#| tbl-cap: "Origen de la luz estable de cada momento (% de la luz anual de Paraguay), por capa."
+tabla(pd.concat([df.assign(Capa=NOMBRE_CAPA[c]) for c, df in calidad.items()])
+      .loc[:, lambda d: ["Capa", *d.columns[:-1]]], digits=1)
+```
+
+```{python}
+#| label: calidad-texto
+#| code-summary: "Estabilidad de cada capa entre septiembre y noviembre de 2021"
+def partes_luz(mo, capa: str):
+    """Parte de cada distrito en la luz estable de su departamento, y la radiancia máxima dentro
+    de la máscara."""
+    m, a = COMP[mo.mensual], COMP[mo.anual]
+    rad = m[f"{capa}_rad"].astype(float)
+    rad = np.where(np.isfinite(rad), rad, a[f"{capa}_rad"])
+    estable = np.nan_to_num(a[f"{capa}_rad"]) > 0
+    s = pd.Series(por_distrito(np.where(estable, rad, 0) * AREA))
+    return s / s.groupby(dist["k_dep"].to_numpy()).transform("sum"), np.nanmax(np.where(dentro & estable, rad, np.nan))
+
+
+ruido, max_mascara, max_anual, pocas = {}, {}, {}, {}
+for capa in NOMBRE_CAPA:
+    (p9, _), (p11, _) = partes_luz(MOMENTOS.iloc[0], capa), partes_luz(MOMENTOS.iloc[1], capa)
+    ruido[capa] = 100 * (p11 / p9 - 1).abs().median()
+    max_mascara[capa] = max(partes_luz(mo, capa)[1] for mo in MOMENTOS.itertuples())
+    max_anual[capa] = max(np.nanmax(np.where(dentro, COMP[e][f"{capa}_rad"], np.nan)) for e in MOMENTOS["anual"].unique())
+    pocas[capa] = calidad[capa]["1 a 3 noches"]
+otra = "aa" if CAPA == "nn" else "nn"
+fuera_max = calidad[CAPA].sort_values("Luz fuera de la máscara").iloc[-1]
+```
+
+La capa `NearNadir_Composite_Snow_Free` promedia pocas noches por píxel: según el momento, entre `{python} num(pocas["nn"].min(), 0)` % y `{python} num(pocas["nn"].max(), 0)` % de la luz estable sale de píxeles con tres noches válidas o menos en el mes, porque solo cuentan las pasadas casi verticales. Con tan pocas noches, el filtro de noches atípicas de la NASA no alcanza para descartar un incendio o una noche anómala. En esa capa, la luz que cae fuera de la máscara llega a `{python} num(calidad["nn"]["Luz fuera de la máscara"].max(), 0)` % del total del mes, y dentro de la máscara quedan píxeles de hasta `{python} num(max_mascara["nn"], 0)` nW·cm⁻²·sr⁻¹, cuando en los compuestos anuales ningún píxel de Paraguay pasa de `{python} num(max_anual["nn"], 0)`. `AllAngle_Composite_Snow_Free` usa las pasadas de todos los ángulos: más del `{python} num(100 - pocas["aa"].max(), 1)` % de su luz estable promedia más de tres noches, y su máximo dentro de la máscara es `{python} num(max_mascara["aa"], 0)`.
+
+La diferencia se nota en la estimación. Entre septiembre y noviembre de 2021 los totales departamentales son los mismos, así que un método estable debería dar partes parecidas a cada distrito. La parte de cada distrito en la luz de su departamento cambió, en mediana, un `{python} num(ruido["nn"])` % con `NearNadir` y un `{python} num(ruido["aa"])` % con `AllAngle`. Por eso esta estimación usa `{python} NOMBRE_CAPA[CAPA]`, aunque el paquete blackmarbler del Banco Mundial use por defecto la capa cercana al nadir. Con ella, la luz descartada por la máscara llega a su máximo en `{python} fuera_max["Momento"]`, con un `{python} num(fuera_max["Luz fuera de la máscara"])` % de la luz del mes.
+
+# Calibración de β {#sec-calibracion}
+
+```{python}
+#| label: pib-departamental
+#| code-summary: "PIB departamental de las Cuentas Regionales del BCP"
+cra = pd.read_csv(DATA / "pib" / "pib_departamental_bcp.csv")
+cra["k_dep"] = cra["departamento"].map(clave).replace(DEP_OTROS)
+assert set(cra["k_dep"]) == set(dist["k_dep"]), set(cra["k_dep"]) ^ set(dist["k_dep"])
+cra["part"] = cra["pib_corriente_millones_gs"] / cra.groupby("anio")["pib_corriente_millones_gs"].transform("sum")
+NOMBRE_DEP = dist.drop_duplicates("k_dep").set_index("k_dep")["departamento_ine"]
+```
+
+```{python}
+#| label: calibracion
+#| code-summary: "Regresión del PIB departamental sobre la luz anual"
+filas = []
+for e in MOMENTOS["anual"].unique():
+    anio = int(e)
+    if anio not in set(cra["anio"]):
+        continue
+    sol_dep = pd.Series(por_distrito(np.nan_to_num(COMP[e][f"{CAPA}_rad"]) * AREA)).groupby(dist["k_dep"].to_numpy()).sum()
+    pib = cra[cra["anio"] == anio].set_index("k_dep")["pib_corriente_millones_gs"]
+    filas += [{"anio": anio, "k_dep": k, "sol": sol_dep[k], "pib": pib[k]} for k in sol_dep.index]
+cal = pd.DataFrame(filas)
+grupos = pd.factorize(cal["k_dep"])[0]
+mod = smf.ols("np.log(pib) ~ np.log(sol) + C(anio)", cal).fit(cov_type="cluster", cov_kwds={"groups": grupos})
+beta_hat = mod.params["np.log(sol)"]
+ic = mod.conf_int().loc["np.log(sol)"].to_numpy()
+BETA = 1.0 if ic[0] <= 1 <= ic[1] else round(float(beta_hat), 2)
+
+por_anio = []
+for anio, g in cal.groupby("anio"):
+    r = smf.ols("np.log(pib) ~ np.log(sol)", g).fit()
+    por_anio.append({"Año": str(anio), "Departamentos": len(g), "β": r.params.iloc[1],
+                     "Error estándar": r.bse.iloc[1], "R²": r.rsquared})
+r2 = [f["R²"] for f in por_anio]
+por_anio.append({"Año": "Todos (efecto fijo por año)", "Departamentos": len(cal), "β": beta_hat,
+                 "Error estándar": mod.bse["np.log(sol)"], "R²": mod.rsquared})
+anios_cal = sorted(cal["anio"].unique())
+```
+
+La regresión usa los años con compuesto anual y Cuentas Regionales a la vez: `{python} ", ".join(map(str, anios_cal))`. El β estimado es `{python} num(beta_hat, 2)`, con un intervalo de confianza del 95 % de `{python} num(ic[0], 2)` a `{python} num(ic[1], 2)` (@tbl-beta). `{python} "El intervalo incluye 1, así que, según la regla fijada de antemano, el PIB de cada departamento se reparte en proporción a la luz (β = 1)." if BETA == 1 else f"El intervalo no incluye 1, así que, según la regla fijada de antemano, se usa β = {num(BETA, 2)}: los distritos más iluminados reciben una parte del PIB {'menor' if BETA < 1 else 'mayor'} que su parte de la luz."` Cada año, la luz explica entre `{python} num(100 * min(r2), 0)` % y `{python} num(100 * max(r2), 0)` % de la variación del PIB entre departamentos (R² de la @tbl-beta y @fig-calibracion).
+
+```{python}
+#| label: tbl-beta
+#| tbl-cap: "Elasticidad del PIB departamental a la luz anual (β). Los errores estándar de la regresión conjunta están agrupados por departamento."
+tabla(pd.DataFrame(por_anio), digits=2)
+```
+
+```{python}
+#| label: fig-calibracion
+#| fig-cap: "PIB departamental de las Cuentas Regionales del BCP frente a la suma de luces del compuesto anual, en escala logarítmica. La línea es la regresión conjunta, con la pendiente común β y la constante de cada año."
+fig, ejes = plt.subplots(1, len(anios_cal), figsize=(3.4 * len(anios_cal), 3.6), sharex=True, sharey=True,
+                         squeeze=False)
+def etiquetar(ax, puntos):
+    """Nombres junto a los puntos: prueba cuatro posiciones y usa la primera que no pisa otra."""
+    r = ax.figure.canvas.get_renderer()
+    ocupadas = []
+    posiciones = [(4, 3, "left", "bottom"), (4, -3, "left", "top"),
+                  (-4, 3, "right", "bottom"), (-4, -3, "right", "top")]
+    for x, y, texto in puntos:
+        for k, (dx, dy, ha, va) in enumerate(posiciones):
+            a = ax.annotate(texto, (x, y), xytext=(dx, dy), textcoords="offset points", ha=ha, va=va,
+                            fontsize=7.5, color="#333333")
+            caja = a.get_window_extent(r)
+            if not any(caja.overlaps(o) for o in ocupadas) or k == len(posiciones) - 1:
+                ocupadas.append(caja)
+                break
+            a.remove()
+
+
+def eje_log(eje, subs=(1, 2, 5)):
+    """Marcas logarítmicas (por defecto en 1, 2 y 5 por potencia de diez), en formato paraguayo."""
+    eje.set_major_locator(LogLocator(subs=subs))
+    eje.set_major_formatter(FuncFormatter(lambda v, _: num(v, 0 if v >= 1 else 1)))
+    eje.set_minor_formatter(NullFormatter())
+
+
+xs = np.geomspace(cal["sol"].min() * 0.7, cal["sol"].max() * 1.4, 50)
+destacar = {"ASUNCION", "CENTRAL", "ALTO PARANA", "BOQUERON", "ALTO PARAGUAY"}
+for ax, anio in zip(ejes[0], anios_cal):
+    g = cal[cal["anio"] == anio]
+    const = mod.params["Intercept"] + mod.params.get(f"C(anio)[T.{anio}]", 0.0)
+    ax.plot(xs, np.exp(const) * xs ** beta_hat / 1e6, color="#6b7280", linewidth=1.2, linestyle="--", zorder=1)
+    ax.scatter(g["sol"], g["pib"] / 1e6, s=30, color="#2f3640", edgecolor="white", linewidth=0.8, zorder=2)
+    ax.set_xscale("log"); ax.set_yscale("log")
+    eje_log(ax.xaxis, subs=(1,)); eje_log(ax.yaxis)
+    ax.set_title(str(anio), fontsize=10, loc="left")
+    ax.grid(True, which="major", color="#e5e7eb", linewidth=0.6)
+    for s in ["top", "right"]:
+        ax.spines[s].set_visible(False)
+    ax.tick_params(labelsize=8)
+    ax.set_xlabel("Suma de luces (nW·cm⁻²·sr⁻¹·km²)", fontsize=8.5)
+ejes[0][0].set_ylabel("PIB, billones de ₲ corrientes", fontsize=8.5)
+fig.tight_layout()
+fig.canvas.draw()  # las etiquetas se ubican con la disposición final
+for ax, anio in zip(ejes[0], anios_cal):
+    g = cal[(cal["anio"] == anio) & cal["k_dep"].isin(destacar)]
+    etiquetar(ax, [(f["sol"], f["pib"] / 1e6, NOMBRE_DEP[f["k_dep"]]) for _, f in g.iterrows()])
+plt.show()
+```
+
+# Resultados
+
+```{python}
+#| label: asignacion
+#| code-summary: "Reparto del PIB departamental entre los distritos"
+PISO = 0.5 * float(AREA.mean())  # un píxel en el umbral de detección
+anios_cra = set(cra["anio"])
+res = dist[["dep_cod", "dis_cod", "departamento", "distrito", "departamento_ine", "distrito_ine",
+            "pcode_ine", "existe_2021", "area_km2"]].copy()
+PIB_DEP, ANIO_CRA, EN_PISO = {}, {}, {}
+for mo in MOMENTOS.itertuples():
+    m, a = COMP[mo.mensual], COMP[mo.anual]
+    rad = m[f"{CAPA}_rad"].astype(float)
+    rad = np.where(np.isfinite(rad), rad, a[f"{CAPA}_rad"])  # huecos: valor anual
+    estable = np.nan_to_num(a[f"{CAPA}_rad"]) > 0
+    sol = por_distrito(np.where(estable, rad, 0) * AREA)
+    anio = mo.anio_pib if mo.anio_pib in anios_cra else max(anios_cra)
+    part = cra[cra["anio"] == anio].set_index("k_dep")["part"]
+    pib_dep = nac.loc[mo.anio_pib, "pib_corriente_millones_gs"] * part
+    peso = np.maximum(sol, PISO) ** BETA
+    total_dep = pd.Series(peso).groupby(dist["k_dep"].to_numpy()).transform("sum").to_numpy()
+    pib = pib_dep.reindex(dist["k_dep"]).to_numpy() * peso / total_dep
+    assert np.isclose(pib.sum(), nac.loc[mo.anio_pib, "pib_corriente_millones_gs"])
+    k = mo.momento
+    res[f"sol_{k}"] = sol
+    res[f"pib_gs_{k}"] = pib
+    res[f"pib_usd_{k}"] = pib / nac.loc[mo.anio_pib, "tipo_cambio"]
+    res[f"pib_gs2014_{k}"] = pib / nac.loc[mo.anio_pib, "deflactor"]
+    res[f"part_dep_{k}"] = 100 * peso / total_dep
+    res[f"part_nac_{k}"] = 100 * pib / pib.sum()
+    PIB_DEP[k], ANIO_CRA[k], EN_PISO[k] = pib_dep, anio, int((sol < PISO).sum())
+```
+
+## PIB por departamento
+
+Los totales departamentales salen del PIB nacional y de las participaciones de las Cuentas Regionales (@tbl-departamentos). Septiembre y noviembre de 2021 comparten los totales de 2021. Para septiembre de 2026 se usan las participaciones de `{python} ANIO_CRA["2026_09"]`, el último año publicado por el BCP.
+
+```{python}
+#| label: tbl-departamentos
+#| tbl-cap: "PIB de cada departamento que se reparte entre sus distritos, en millones de dólares corrientes, y su parte en el PIB y en la luz estable del país en septiembre de 2026."
+dep = pd.DataFrame({"Departamento": NOMBRE_DEP})
+dep["Distritos"] = dist.groupby("k_dep").size().reindex(dep.index)
+for k, anio in [("2021_09", 2021), ("2024_04", 2024), ("2026_09", 2026)]:
+    dep[f"{anio}"] = PIB_DEP[k].reindex(dep.index) / nac.loc[anio, "tipo_cambio"]
+dep["% del PIB"] = 100 * dep["2026"] / dep["2026"].sum()
+luz_dep = res.groupby(dist["k_dep"])["sol_2026_09"].sum()
+dep["% de la luz"] = 100 * luz_dep.reindex(dep.index) / luz_dep.sum()
+dep = dep.sort_values("2026", ascending=False)
+tabla(dep, digits=0).format(precision=1, decimal=",", thousands=".", subset=["% del PIB", "% de la luz"])
+```
+
+```{python}
+#| label: luz-vs-pib
+razon = (dep["% del PIB"] / dep["% de la luz"]).sort_values()
+sobre, sub = razon.index[0], razon.index[-1]
+```
+
+Las dos últimas columnas muestran por qué hace falta el anclaje departamental. `{python} NOMBRE_DEP[sub]` tiene el `{python} num(dep.loc[sub, "% del PIB"])` % del PIB del país, pero solo el `{python} num(dep.loc[sub, "% de la luz"])` % de su luz estable; `{python} NOMBRE_DEP[sobre]` tiene el `{python} num(dep.loc[sobre, "% del PIB"])` % del PIB y el `{python} num(dep.loc[sobre, "% de la luz"])` % de la luz. Si el PIB nacional se repartiera directamente según la luz, `{python} NOMBRE_DEP[sub]` recibiría el `{python} num(100 * dep.loc[sub, "% de la luz"] / dep.loc[sub, "% del PIB"], 0)` % de su PIB oficial y `{python} NOMBRE_DEP[sobre]`, el `{python} num(100 * dep.loc[sobre, "% de la luz"] / dep.loc[sobre, "% del PIB"], 0)` %.
+
+## PIB por distrito
+
+```{python}
+#| label: resumen-distritos
+concentra = res.sort_values("pib_gs_2026_09", ascending=False)
+top10 = concentra["part_nac_2026_09"].head(10).sum()
+mitad = int((concentra["part_nac_2026_09"].cumsum() < 50).sum() + 1)
+pisos = sum(EN_PISO.values())
+```
+
+El PIB estimado está muy concentrado: en septiembre de 2026, los 10 distritos con más PIB suman el `{python} num(top10)` % del PIB nacional, y `{python} mitad` distritos alcanzan la mitad. `{python} "Ningún distrito quedó sin luz estable en ningún momento, así que el mínimo de SOL no se aplicó." if pisos == 0 else f"El mínimo de SOL se aplicó {pisos} veces (distrito y momento)."` La @tbl-top muestra los 20 distritos con más PIB y la @fig-mapa-pib, el PIB por km² de todos.
+
+```{python}
+#| label: tbl-top
+#| tbl-cap: "Los 20 distritos con más PIB estimado en septiembre de 2026, en millones de dólares corrientes de cada momento."
+top = concentra.head(20)
+top = pd.DataFrame({"Distrito": top["distrito_ine"], "Departamento": top["departamento_ine"],
+                    **{periodo(mo.mensual): top[f"pib_usd_{mo.momento}"] for mo in MOMENTOS.itertuples()},
+                    "% del PIB nacional, sep. 2026": top["part_nac_2026_09"]})
+tabla(top, digits=0).format(precision=1, decimal=",", thousands=".", subset=["% del PIB nacional, sep. 2026"])
+```
+
+```{python}
+#| label: fig-mapa-pib
+#| fig-cap: "PIB estimado por km² en septiembre de 2026, en miles de dólares por km², escala logarítmica. Cada distrito tiene un solo color; las líneas blancas son los límites distritales y las grises, los departamentales."
+def mapa_distritos(valores, cmap, norm, etiqueta, ticks, formato, extend="neither"):
+    img = np.full(ids.shape, np.nan)
+    img[dentro] = np.asarray(valores)[ids[dentro] - 1]
+    fig, ax = plt.subplots(figsize=(7.2, 7.4))
+    im = ax.imshow(img, extent=EXTENT, cmap=cmap, norm=norm, interpolation="nearest")
+    ax.add_collection(LineCollection(LIN_DIS, colors="white", linewidths=0.25))
+    ax.add_collection(LineCollection(LIN_DEP, colors="#6b7280", linewidths=0.6))
+    ax.set_xlim(EXTENT[:2]); ax.set_ylim(EXTENT[2:]); ax.set_aspect(ASPECTO)
+    ax.axis("off")
+    cb = fig.colorbar(im, ax=ax, orientation="horizontal", fraction=0.035, pad=0.02, ticks=ticks,
+                      extend=extend)
+    cb.ax.set_xticklabels([formato(t) for t in ticks], fontsize=8)
+    cb.set_label(etiqueta, fontsize=9)
+    cb.outline.set_visible(False)
+    fig.tight_layout()
+    plt.show()
+
+
+densidad = 1000 * res["pib_usd_2026_09"] / res["area_km2"]  # miles de USD por km²
+lo = 10 ** np.floor(np.log10(densidad.min()))
+hi = 10 ** np.ceil(np.log10(densidad.max()))
+mapa_distritos(densidad, plt.get_cmap("Blues").with_extremes(bad=(0, 0, 0, 0)), LogNorm(lo, hi),
+               "Miles de USD por km² (septiembre de 2026), escala logarítmica",
+               [10.0 ** e for e in range(int(np.log10(lo)), int(np.log10(hi)) + 1)],
+               lambda t: num(t, max(0, -int(np.floor(np.log10(t))))))
+```
+
+## Cambios entre momentos
+
+```{python}
+#| label: cambios
+cambio_ruido = 100 * (res["pib_gs_2021_11"] / res["pib_gs_2021_09"] - 1)
+med_ruido = cambio_ruido.abs().median()
+p90_ruido = cambio_ruido.abs().quantile(0.9)
+crec = 100 * (res["pib_gs2014_2026_09"] / res["pib_gs2014_2021_09"] - 1)
+crec_nac = 100 * (res["pib_gs2014_2026_09"].sum() / res["pib_gs2014_2021_09"].sum() - 1)
+```
+
+Entre septiembre y noviembre de 2021 los totales departamentales son los mismos, así que las diferencias entre esas dos estimaciones solo reflejan cambios en la luz. Sirven para medir el ruido de la estimación de un mes: la mediana del cambio absoluto por distrito fue `{python} num(med_ruido)` %, y el 90 % de los distritos cambió menos de `{python} num(p90_ruido)` %. Un cambio menor que esos entre dos momentos no debe leerse como un cambio en la economía del distrito.
+
+Entre septiembre de 2021 y septiembre de 2026, el PIB real del país creció `{python} num(crec_nac)` % (la proyección del FMI para 2026 frente al dato de 2021). La @fig-mapa-crecimiento muestra el crecimiento real estimado de cada distrito; el color neutro es el crecimiento nacional. Ese crecimiento combina el del departamento, que viene de las Cuentas Regionales, y el cambio de la parte del distrito en la luz del departamento.
+
+```{python}
+#| label: fig-mapa-crecimiento
+#| fig-cap: "Crecimiento real estimado del PIB entre septiembre de 2021 y septiembre de 2026 (guaraníes constantes de 2014). El gris es el crecimiento nacional; marrón, menos; verde azulado, más."
+amplitud = float(np.ceil(np.nanpercentile(np.abs(crec - crec_nac), 95) / 5) * 5)
+CMAP_DIV = LinearSegmentedColormap.from_list(
+    "div", ["#8c510a", "#d8b365", "#e5e5e5", "#5ab4ac", "#01665e"]).with_extremes(bad=(0, 0, 0, 0))
+lo_c, hi_c = crec_nac - amplitud, crec_nac + amplitud
+paso = next(p for p in [5, 10, 20, 25, 50, 100, 200, 500] if (hi_c - lo_c) / p <= 6)
+ticks = [t for t in np.arange(np.ceil(lo_c / paso) * paso, hi_c + 1e-9, paso) if abs(t - crec_nac) > paso / 3]
+ticks = sorted(ticks + [crec_nac])
+mapa_distritos(crec.clip(lo_c, hi_c), CMAP_DIV, TwoSlopeNorm(vcenter=crec_nac, vmin=lo_c, vmax=hi_c),
+               "Crecimiento real del PIB, %, sep. 2021 a sep. 2026", ticks,
+               lambda t: f"país: {num(t, 0)}" if t == crec_nac else num(t, 0).replace("-", "−"),
+               extend="both")
+```
+
+# Limitaciones
+
+- **La luz no ve la producción agropecuaria.** Un campo de soja o una estancia generan PIB casi sin luz. El anclaje departamental evita que eso afecte a los departamentos, pero dentro de cada uno los distritos rurales quedan subestimados y los urbanos, sobrestimados. Es la limitación más importante en los departamentos agrícolas de la Región Oriental y en el Chaco.
+- **Las represas.** Itaipú (Hernandarias, Alto Paraná) y Yacyretá (Ayolas, Misiones) generan una parte grande del PIB de sus departamentos. Las represas están iluminadas, pero su luz no es proporcional a la energía que producen, así que ese PIB se reparte entre los distritos del departamento según su luz.
+- **Las ciudades de frontera.** La luz de Clorinda (Argentina), Foz do Iguaçu (Brasil), Posadas (Argentina) y Ponta Porã (Brasil) se derrama sobre los píxeles paraguayos vecinos. Pedro Juan Caballero y Ponta Porã forman una sola mancha urbana, y una resolución de unos 450 m no las separa del todo.
+- **El derrame entre distritos.** La luz de una ciudad brillante cae en parte sobre los píxeles de alrededor. En Gran Asunción, donde los distritos son chicos y contiguos, una parte de la luz de un distrito se cuenta en el vecino.
+- **El ruido mensual.** Un compuesto mensual tiene nubes, incendios y variaciones de un mes a otro. La comparación entre septiembre y noviembre de 2021 da una idea de su tamaño (sección anterior).
+- **2026 es una proyección.** El PIB nacional de 2026 es la proyección del FMI, y la participación de los departamentos es la del último año de las Cuentas Regionales.
+- **Los distritos creados después de 2021.** `{python} " y ".join(nuevos)` no existían en las elecciones de 2021. Se estiman con sus límites actuales en los cuatro momentos; para compararlos con 2021 hay que sumarlos a los distritos de los que se separaron. La columna `existe_2021` del CSV los identifica.
+- **Los bordes.** Cada píxel se asigna entero al distrito que contiene su centro. El área así calculada difiere de la oficial en menos de 1 % en casi todos los distritos y en hasta 4 % en algunos distritos chicos de Gran Asunción.
+- **PIB de producción, no ingreso de los residentes.** La luz marca dónde ocurre la actividad, no dónde vive quien la recibe: un distrito dormitorio puede tener más ingreso que lo que su PIB estimado sugiere.
+- **Un mismo tipo de cambio y un mismo deflactor** para todos los distritos.
+
+# Exportación
+
+```{python}
+#| label: exportar
+#| code-summary: "Exportar el CSV"
+salida = res.sort_values(["dep_cod", "dis_cod"]).copy()
+redondeo = {"area_km2": 1, "sol_": 1, "pib_gs_": 1, "pib_usd_": 3, "pib_gs2014_": 1, "part_dep_": 4, "part_nac_": 4}
+for col in salida.columns:
+    for prefijo, d in redondeo.items():
+        if col.startswith(prefijo):
+            salida[col] = salida[col].round(d)
+ARCHIVO = OUT / "pib_municipal_luces_2021_2026.csv"
+salida.to_csv(ARCHIVO, index=False)
+```
+
+Los resultados están en `0_data/procesados/pib_municipal_luces_2021_2026.csv`: una fila por distrito (`{python} len(salida)` filas) y una columna por medida y momento (@tbl-diccionario). Para unirlos a los resultados electorales se usan `dep_cod` y `dis_cod`, los códigos del TSJE.
+
+| Columna | Descripción |
+|---|---|
+| `dep_cod`, `dis_cod` | Códigos de departamento y distrito del TSJE |
+| `departamento`, `distrito` | Nombres del TSJE (2026) |
+| `departamento_ine`, `distrito_ine`, `pcode_ine` | Nombres y código del INE (límites de 2022) |
+| `existe_2021` | `True` si el distrito ya existía en las elecciones de 2021 |
+| `area_km2` | Área oficial del distrito (INE) |
+| `sol_<momento>` | Suma de luces estables del distrito (nW·cm⁻²·sr⁻¹·km²) |
+| `pib_gs_<momento>` | PIB estimado, millones de guaraníes corrientes del año del momento |
+| `pib_usd_<momento>` | PIB estimado, millones de dólares corrientes |
+| `pib_gs2014_<momento>` | PIB estimado, millones de guaraníes constantes de 2014 |
+| `part_dep_<momento>` | Participación en el PIB de su departamento (%) |
+| `part_nac_<momento>` | Participación en el PIB nacional (%) |
+
+: Columnas del CSV. `<momento>` es `2021_09`, `2021_11`, `2024_04` o `2026_09` {#tbl-diccionario}
+
+# Referencias
+
+- Bundervoet, T., Maiyo, L. y Sanghi, A. (2015). *Bright lights, big cities: measuring national and subnational economic growth in Africa from outer space, with an application to Kenya and Rwanda*. Policy Research Working Paper 7461, Banco Mundial.
+- Chen, X. y Nordhaus, W. D. (2011). Using luminosity data as a proxy for economic statistics. *Proceedings of the National Academy of Sciences*, 108(21), 8589–8594.
+- Doll, C. N. H., Muller, J.-P. y Morley, J. G. (2006). Mapping regional economic activity from night-time light satellite imagery. *Ecological Economics*, 57(1), 75–92.
+- Gibson, J., Olivia, S., Boe-Gibson, G. y Li, C. (2021). Which night lights data should we use in economics, and where? *Journal of Development Economics*, 149, 102602.
+- Henderson, J. V., Storeygard, A. y Weil, D. N. (2012). Measuring economic growth from outer space. *American Economic Review*, 102(2), 994–1028.
+- Román, M. O. et al. (2018). NASA's Black Marble nighttime lights product suite. *Remote Sensing of Environment*, 210, 113–143.
+- Román, M. O., Wang, Z. et al. (2024). [*Black Marble User Guide, Collection 2.0*](https://landweb.modaps.eosdis.nasa.gov/data/userguide/BlackMarbleUserGuide_Collection2.0_20241203.pdf). NASA.
+- Wang, Z., Shrestha, R. M., Román, M. O. y Kalb, V. L. (2022). NASA's Black Marble multiangle nighttime lights temporal composites. *IEEE Geoscience and Remote Sensing Letters*, 19, 2505105. [doi:10.1109/LGRS.2022.3176616](https://doi.org/10.1109/LGRS.2022.3176616).
