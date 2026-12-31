@@ -6,7 +6,7 @@ Run it after rendering clima_luces.qmd. It writes in the folder articulos of the
 - mapas/luces-datos.js: the data of the maps, the same JSON blocks of the report. As a script, and not as .json, so that
   the page also works when it is opened from the disk;
 - mapas/mapa_clima.js and mapas/mapa_clima.css: copies of the ones of the report;
-- img/luces-*.png: the figures of FIGURAS.
+- img/luces-*.png: the figures of FIGURAS, and PROPIA, which the report draws in this folder without showing it.
 The pictures that explain the maps, with the box “Agregar” checked and unchecked, come from mapas/ejemplos_web.py.
 """
 import base64
@@ -19,7 +19,8 @@ AQUI = Path(__file__).parent
 INFORME = AQUI.parent / "clima_luces.html"
 PIXELES = "pixeles-clima"
 MAPAS = ("mapa-pais", "mapa-barrios")
-FIGURAS = {"fig-rio": "luces-rio.png", "fig-temporal-departamentos": "luces-tormenta.png", "fig-brecha": "luces-crecida.png"}
+FIGURAS = {"fig-rio": "luces-rio.png", "fig-brecha": "luces-crecida.png"}
+PROPIA = "luces-tormenta.png"      # fig-temporal-departamentos with the light instead of the GDP
 
 # In Spanish, like the rest of the code of the site
 PLANTILLA = """/* Datos de los dos mapas del artículo. Los escribe mapas/exportar_web.py, del proyecto luces: no editar a mano. */
@@ -71,7 +72,8 @@ def main(sitio: Path) -> None:
         tramo = html[html.index(f'<div id="{figura}"') + 10:]
         tramo = tramo[:tramo.index('<div id="fig-')] if '<div id="fig-' in tramo else tramo
         (img / archivo).write_bytes(base64.b64decode(buscar(r'src="data:image/png;base64,([^"]+)"', tramo)))
-    for f in (datos, *(img / a for a in FIGURAS.values())):
+    shutil.copyfile(AQUI / PROPIA, img / PROPIA)
+    for f in (datos, *(img / a for a in (*FIGURAS.values(), PROPIA))):
         print(f"{f}  {f.stat().st_size / 1024:,.0f} kB")
 
 

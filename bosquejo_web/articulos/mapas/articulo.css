@@ -68,6 +68,7 @@
 .clave .oscuro::before { background: #191924; }
 @media (max-width: 640px) { .par { grid-template-columns: 1fr; gap: 1.75rem; } }
 
+.cabeza-pagina .actualizacion { max-width: 684px; margin-top: 1rem; font-size: 0.9rem; color: var(--gris); }
 .articulo .agradecimiento { margin-top: 2rem; font-size: 0.9rem; color: var(--gris); }
 .referencias { margin: 0; padding-left: 1.1rem; font-size: 1rem; overflow-wrap: anywhere; }
 .referencias li + li { margin-top: 0.6rem; }

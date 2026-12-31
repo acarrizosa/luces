@@ -1267,6 +1267,43 @@ def pib_dep(nombre, f) -> str:
     """PIB de un departamento en una fecha, en % del esperado."""
     est, sin, _ = pib_diario(DEPS[DEP].to_numpy() == nombre)
     return num(100 * (est / sin)[dia(f)], 0)
+
+
+def seis_paneles(solo_luz=False):
+    """Diciembre en la capital y cinco departamentos, con el margen de error: el PIB en % del esperado o, con `solo_luz`,
+    cuánto cambió la luz. El PIB de un departamento se reparte según su luz: con elasticidad 1, cambia lo mismo que ella."""
+    eps, normal = (1.0, 0) if solo_luz else (EPSILON[0], 100)
+    fig, ejes = plt.subplots(2, 3, figsize=(9, 5.4), sharex=True, sharey=True, gridspec_kw={"hspace": 0.2, "wspace": 0.08})
+    ini, fin = dia("2026-12-01"), dia("2026-12-29")
+    t = np.arange(ini, min(FIN, fin) + 1)
+    for ax, d in zip(ejes.ravel(), SEIS):
+        est, sin, mar = pib_diario(DEP == d, eps)
+        y = 100 * est / sin - (100 - normal)
+        noches = t[visto(DEP == d)[t] >= 0.1]
+        ax.axhline(normal, color=GRIS, linewidth=0.9, linestyle=(0, (4, 3)))
+        ax.fill_between(t, y[t] - (100 * mar / sin)[t], y[t] + (100 * mar / sin)[t], color=AZUL, alpha=0.14, linewidth=0)
+        ax.plot(t, y[t], color=AZUL, linewidth=1.8)
+        ax.plot(noches, y[noches], "o", color=AZUL, markersize=5, markeredgecolor="white", markeredgewidth=0.8, zorder=4)
+        ax.axvline(dia("2026-12-08") + 0.5, color=NARANJA, linewidth=1.2, zorder=1)
+        if FIN < fin:
+            ax.axvspan(FIN + 0.5, fin + 0.5, color="#f1f2f4", linewidth=0, zorder=0)
+        if solo_luz:                         # la reducción de la primera noche visible
+            ax.annotate(num(y[dia(T10)], 0) + "%", (dia(T10), y[dia(T10)]), xytext=(2, -6), textcoords="offset points",
+                        fontweight="bold", va="top", path_effects=HALO)
+        ax.set_title(DEPS[d], fontsize=9); ax.grid(axis="y"); ax.tick_params(length=0)
+        ax.set_xlim(ini - 0.5, fin + 0.5)
+        ax.set_xticks([dia(f"2026-12-{k:02d}") for k in (1, 8, 15, 22, 29)], [1, 8, 15, 22, 29])
+    if FIN < fin:
+        ejes[0, 0].text((FIN + fin + 1) / 2, 0.04, "sin\nimágenes", transform=ejes[0, 0].get_xaxis_transform(), fontsize=7.5,
+                        color=GRIS, ha="center", va="bottom", linespacing=1.05)
+    ejes[0, 0].text(dia("2026-12-08") + 0.2, 0.04, ("tormenta" if solo_luz else "temporal") + "\n8 dic",
+                    transform=ejes[0, 0].get_xaxis_transform(), fontsize=7.5, ha="right", va="bottom", linespacing=1.05)
+    if solo_luz:
+        ejes[0, 0].text(FIN, 1.5, "luz esperada", fontsize=7.5, color=GRIS, ha="right", va="bottom")
+    for ax in ejes[:, 0]:
+        ax.set_ylabel("Cambio de la luz (%)" if solo_luz else "% del PIB esperado")
+    for ax in ejes[1]:
+        ax.set_xlabel("Diciembre de 2026")
 ```
 
 La @fig-temporal-departamentos amplía diciembre en la capital y cinco departamentos. El 10 de diciembre el PIB de Asunción era el `{python} pib_dep("Asunción", T10)` % del esperado y el de Central, el `{python} pib_dep("Central", T10)` %; los otros cuatro estaban entre el `{python} pib_dep("Cordillera", T10)` % de Cordillera y el `{python} pib_dep("Ñeembucú", T10)` % de Ñeembucú. El 17 los seis ya habían recuperado más de la mitad de lo perdido. Cordillera volvió a bajar el 18, por un apagón nuevo (@fig-recuperacion-mapa). Después del 18 las nubes taparon Asunción y Central, y la línea solo mantiene el último valor visto.
@@ -1274,33 +1311,17 @@ La @fig-temporal-departamentos amplía diciembre en la capital y cinco departame
 ```{python}
 #| label: fig-temporal-departamentos
 #| fig-cap: "PIB estimado por día en diciembre, en % del esperado sin los eventos (elasticidad 0,3), con su margen de error del 90 %. Los puntos son las noches en que se vio al menos un décimo de la luz del departamento; entre ellos, el valor sale del modelo. En gris, los días sin imágenes todavía."
-fig, ejes = plt.subplots(2, 3, figsize=(9, 5.4), sharex=True, sharey=True, gridspec_kw={"hspace": 0.2, "wspace": 0.08})
-ini, fin = dia("2026-12-01"), dia("2026-12-29")
-t = np.arange(ini, min(FIN, fin) + 1)
-for ax, d in zip(ejes.ravel(), SEIS):
-    est, sin, mar = pib_diario(DEP == d)
-    y = 100 * est / sin
-    noches = t[visto(DEP == d)[t] >= 0.1]
-    ax.axhline(100, color=GRIS, linewidth=0.9, linestyle=(0, (4, 3)))
-    ax.fill_between(t, y[t] - (100 * mar / sin)[t], y[t] + (100 * mar / sin)[t], color=AZUL, alpha=0.14, linewidth=0)
-    ax.plot(t, y[t], color=AZUL, linewidth=1.8)
-    ax.plot(noches, y[noches], "o", color=AZUL, markersize=5, markeredgecolor="white", markeredgewidth=0.8, zorder=4)
-    ax.axvline(dia("2026-12-08") + 0.5, color=NARANJA, linewidth=1.2, zorder=1)
-    if FIN < fin:
-        ax.axvspan(FIN + 0.5, fin + 0.5, color="#f1f2f4", linewidth=0, zorder=0)
-    ax.set_title(DEPS[d], fontsize=9); ax.grid(axis="y"); ax.tick_params(length=0)
-    ax.set_xlim(ini - 0.5, fin + 0.5)
-    ax.set_xticks([dia(f"2026-12-{k:02d}") for k in (1, 8, 15, 22, 29)], [1, 8, 15, 22, 29])
-if FIN < fin:
-    ejes[0, 0].text((FIN + fin + 1) / 2, 0.04, "sin\nimágenes", transform=ejes[0, 0].get_xaxis_transform(), fontsize=7.5,
-                    color=GRIS, ha="center", va="bottom", linespacing=1.05)
-ejes[0, 0].text(dia("2026-12-08") + 0.2, 0.04, "temporal\n8 dic", transform=ejes[0, 0].get_xaxis_transform(), fontsize=7.5,
-                ha="right", va="bottom", linespacing=1.05)
-for ax in ejes[:, 0]:
-    ax.set_ylabel("% del PIB esperado")
-for ax in ejes[1]:
-    ax.set_xlabel("Diciembre de 2026")
+seis_paneles()
 plt.show()
+```
+
+```{python}
+#| label: articulo-tormenta
+#| include: false
+# La misma figura con la luz en lugar del PIB. Es para el artículo web, adonde la copia mapas/exportar_web.py
+seis_paneles(solo_luz=True)
+plt.savefig("mapas/luces-tormenta.png", dpi=170, bbox_inches="tight")
+plt.close()
 ```
 
 # La granizada del 3 de octubre
