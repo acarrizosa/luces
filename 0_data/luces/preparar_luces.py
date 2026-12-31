@@ -1,4 +1,4 @@
-"""Prepare NASA Black Marble nighttime lights for pib_luces.qmd.
+"""Prepare NASA Black Marble monthly and annual nighttime lights for clima_luces.qmd.
 
 Source: NASA Black Marble, VIIRS on Suomi-NPP, collection 2 (Román et al., 2018), from NASA's LAADS
 DAAC archive:
@@ -20,7 +20,7 @@ Output, next to this script: distritos_15s.npz and one vnp46_<period>.npz per co
 The downloads need a NASA Earthdata Login token (free, https://urs.earthdata.nasa.gov): the
 environment variable EARTHDATA_TOKEN or the file ~/.config/earthdata/token.
 
-Usage:  python preparar_luces.py   (run once; pib_luces.qmd only reads the output)
+Usage:  python preparar_luces.py   (run once; clima_luces.qmd only reads the output)
 """
 import json
 import os

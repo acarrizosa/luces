@@ -1,4 +1,4 @@
-"""GDP by department at current prices, from the BCP's regional accounts, for pib_luces.qmd.
+"""GDP by department at current prices, from the BCP's regional accounts, for clima_luces.qmd.
 
 Source: Banco Central del Paraguay, Cuentas Regionales Anuales (CRA), "Anexo estadístico", series
 2021-2025, base year 2014 (https://www.bcp.gov.py/en/cuentas-regionales-anuales-). The BCP site

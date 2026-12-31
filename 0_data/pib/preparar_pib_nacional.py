@@ -1,4 +1,4 @@
-"""National GDP of Paraguay for pib_luces.qmd, from the IMF World Economic Outlook (WEO).
+"""National GDP of Paraguay for clima_luces.qmd, from the IMF World Economic Outlook (WEO).
 
 The WEO takes Paraguay's historical national accounts from the Banco Central del Paraguay
 (base year 2014) and adds IMF projections after the latest actual year. The script asks the
@@ -9,7 +9,7 @@ pib_nacional_fmi_weo.csv (next to this script):
 - NGDPD:  GDP at current prices, US dollars
 - NGDP_R: GDP at constant prices, guaraníes of 2014
 
-Usage:  python preparar_pib_nacional.py   (run once; pib_luces.qmd only reads the output)
+Usage:  python preparar_pib_nacional.py   (run once; clima_luces.qmd only reads the output)
 """
 import csv
 import urllib.request

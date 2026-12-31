@@ -35,13 +35,13 @@
   width: 100%;
   max-width: calc(88vh * var(--forma));
   aspect-ratio: var(--forma);
-  margin-block: 10rem 8.75rem;       /* lo que ocupan los controles y las notas */
+  margin-block: 10rem 2.2rem;        /* lo que ocupan los controles y la tabla cerrada */
   border-radius: 6px;
   background: #0e0e15;
   color: #ffffff;
   font-size: 0.875rem;
 }
-@media (max-width: 600px) { .mapa-clima:not([data-listo])::before { margin-block: 18.5rem 14.3rem; } }
+@media (max-width: 600px) { .mapa-clima:not([data-listo])::before { margin-block: 18.5rem 3.1rem; } }
 #mapa-pais { --forma: 0.927; }
 #mapa-barrios { --forma: 1.035; }
 @media (scripting: none) { .mapa-clima::before { display: none !important; } }

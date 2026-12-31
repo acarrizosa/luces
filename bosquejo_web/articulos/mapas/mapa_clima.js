@@ -170,9 +170,10 @@
     const escala = crear("div", null, crear("div", { "class": "clima-escala", "aria-hidden": "true" }, marco));
     const aviso = crear("div", { "class": "clima-aviso", role: "status" }, marco, "Cargando…");
     const tip = crear("div", { "class": "clima-tooltip", role: "tooltip", hidden: "" }, marco);
-    const estado = crear("p", { "class": "clima-nota", "aria-live": "polite" }, raiz);
+    // Notes under the map: only in the report. The article leaves just the table and the source
+    const estado = enDano ? null : crear("p", { "class": "clima-nota", "aria-live": "polite" }, raiz);
     const tactil = window.matchMedia("(hover: none)").matches;
-    crear("p", { "class": "clima-nota" }, raiz, (tactil ? "Toque un " + uno + " para ver sus datos. El mapa se acerca con dos dedos o con los botones, y se mueve arrastrando." :
+    if (!enDano) crear("p", { "class": "clima-nota" }, raiz, (tactil ? "Toque un " + uno + " para ver sus datos. El mapa se acerca con dos dedos o con los botones, y se mueve arrastrando." :
       "Pase el cursor sobre un " + uno + " para ver sus datos. Un clic acerca el mapa a ese " + uno +
       "; también se puede acercar con los botones o con Ctrl + rueda, y mover arrastrando.") +
       " De cerca, el agua que cubre luces va a rayas." + (datos.ayuda ? " " + datos.ayuda : ""));
@@ -717,7 +718,7 @@
       colorearPixeles();
       colorearUnidades();
       escribirLeyenda();
-      estado.textContent = datos.periodos[e.periodo].nota;
+      if (estado) estado.textContent = datos.periodos[e.periodo].nota;
       escribirTabla();
       dibujar(false);
     }

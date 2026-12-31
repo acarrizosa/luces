@@ -3,8 +3,8 @@
 Source: NASA Black Marble, collection 2 (Román et al., 2018), from NASA's LAADS DAAC archive:
 - VJ146A2: daily radiance from VIIRS on NOAA-20, corrected for moonlight, atmosphere and surface;
 - VJ246A2: the same from NOAA-21.
-Suomi-NPP, the satellite behind pib_luces.qmd (VNP46), stopped on 2 November 2026, so it cannot follow
-the storms of October-December 2026.
+Suomi-NPP, the satellite of the monthly and annual composites (VNP46, preparar_luces.py), stopped on
+2 November 2026, so it cannot follow the storms of October-December 2026.
 
 Two layers are read:
 - `DNB_BRDF-Corrected_NTL`, the radiance. It has a value only where NASA is confident that the sky was clear;
