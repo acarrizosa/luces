@@ -727,6 +727,8 @@ tabla(pd.DataFrame(resumen))
 - **La crecida apaga la ribera, y eso pesa poco en el PIB nacional.** En el suelo inundado la luz cayó un tercio en Asunción, la mitad en Antequera y `{python} caida("Concepción", "12-19", "12-31")` % en Concepción. Hasta el `{python} fecha(ULTIMA)` eso equivale a unos US$ `{python} num(CRECIDA[0.3][0], 0)` millones, porque bajo el agua está el `{python} num(100 * (PIB_DIA * AGUA).sum() / PIB_PAIS)` % del PIB. El costo en el campo, los caminos y las viviendas queda afuera, y el río siguió subiendo después.
 - **El monto depende de la elasticidad.** Con la más alta, el temporal habría costado US$ `{python} mm("temporal", e=1.0)` millones. Las estimaciones publicadas del costo social del apagón van de US$ 156 a casi 600 millones y cuentan daños que no son PIB (@sec-otras).
 
+Los mapas interactivos de la @sec-mapas muestran la luz y el agua por período, en cada distrito del país y en cada barrio de Gran Asunción.
+
 # Los tres eventos
 
 La @tbl-eventos resume lo que informaron la ANDE, el Gobierno y la prensa.
@@ -743,7 +745,8 @@ La @tbl-eventos resume lo que informaron la ANDE, el Gobierno y la prensa.
 
 - **Luz.** Los productos diarios [VJ146A2](https://doi.org/10.5067/VIIRS/VJ146A2.002) (satélite NOAA-20) y [VJ246A2](https://doi.org/10.5067/VIIRS/VJ246A2.002) (NOAA-21) de NASA Black Marble, colección 2, con píxeles de unos 450 m. Suomi-NPP, el satélite de `pib_luces.qmd`, [dejó de funcionar](https://www.nesdis.noaa.gov/news/update-4-cessation-of-suomi-national-polar-orbiting-partnership-s-npp-data-users-november-02-2026-1540-utc-and-decommissioning-issued-november-2-2026-1800-utc) el 2 de noviembre de 2026. Se usan `{python} len(FECHA)` imágenes: `{python} (ANIO == 2026).sum()` de la temporada 2026 (desde el 1 de septiembre) y `{python} (ANIO < 2026).sum()` de las mismas fechas de 2024 y 2025, que sirven de comparación. Las de 2024 empiezan el 16 de octubre, porque [el humo de los incendios](https://www.abc.com.py/nacionales/2024/09/09/asuncion-amanece-con-una-muy-perjudicial-calidad-del-aire/) oscureció las anteriores.
 - **PIB.** El de cada distrito en septiembre de 2026, de `pib_municipal_luces_2021_2026.csv`, en dólares corrientes y dividido por 365. El del país es de US$ `{python} num(PIB_PAIS)` millones por día.
-- **Inundación.** El [mapa diario de inundación](https://doi.org/10.5067/VIIRS/VCDWD_L3_NRT.002) de NASA, de unos 230 m, del 17 al 29 de diciembre. No da valor bajo las nubes ni en terreno alto.
+- **Inundación.** El [mapa diario de inundación](https://doi.org/10.5067/VIIRS/VCDWD_L3_NRT.002) de NASA, de unos 230 m, del 17 al 29 de diciembre. No da valor bajo las nubes ni en terreno alto. Los mapas interactivos usan además los días del 16 de noviembre al 16 de diciembre, que ya no están en el archivo de NASA y se tomaron de [GIBS](https://nasa-gibs.github.io/gibs-api-docs/), su servidor de imágenes, que publica el mismo mapa.
+- **Barrios.** Los límites de los barrios de Gran Asunción son los del INE para el censo de 2022, publicados por [OCHA](https://data.humdata.org/dataset/cod-ab-pry) con licencia [CC BY-IGO](https://creativecommons.org/licenses/by/3.0/igo/deed.es).
 - **Río.** Nivel diario en Asunción, de la Dirección de Meteorología e Hidrología, recopilado por [crecidas-paraguay](https://github.com/marcioadr88/crecidas-paraguay).
 - **Cortes y familias afectadas.** Cifras de la ANDE y del Gobierno publicadas en la prensa, con su enlace en `0_data/clima/`.
 
@@ -1182,7 +1185,7 @@ KM2_DEP = pd.Series({DEPS[d]: KM2_DIS[DEP == d].sum() for d in ORDEN}).sort_valu
 CON_LUZ = (en_grilla(1)[q_[::2, ::2]] > 0).mean()  # parte del suelo inundado que tiene luz de noche
 ```
 
-Entre el 17 y el 29 de diciembre el agua cubrió unos `{python} num(round(KM2_DIS.sum(), -2), 0)` km² de Paraguay que no son río ni laguna, sobre todo en `{python} lista(KM2_DEP.index[:5])` (@fig-crecida-mapa). El `{python} num(100 * (1 - CON_LUZ), 0)` % de esa superficie no tiene luz de noche. Bajo el agua quedó el `{python} num(100 * (PIB_DIA * AGUA).sum() / PIB_PAIS)` % del PIB del país. Los distritos con mayor parte de su luz sobre suelo inundado son `{python} lista(f"{NOMBRE[i]} ({num(100 * AGUA[i], 0)} %)" for i in np.argsort(-AGUA)[:5])`.
+Entre el 17 y el 29 de diciembre el agua cubrió unos `{python} num(round(KM2_DIS.sum(), -2), 0)` km² de Paraguay que no son río ni laguna, sobre todo en `{python} lista(KM2_DEP.index[:5])` (@fig-crecida-mapa). El `{python} num(100 * (1 - CON_LUZ), 0)` % de esa superficie no tiene luz de noche. Bajo el agua quedó el `{python} num(100 * (PIB_DIA * AGUA).sum() / PIB_PAIS)` % del PIB del país. Los distritos con mayor parte de su luz sobre suelo inundado son `{python} lista(f"{NOMBRE[i]} ({num(100 * AGUA[i], 0)} %)" for i in np.argsort(-AGUA)[:5])`. La @fig-mapa-pais muestra lo mismo para cada período desde el 16 de noviembre.
 
 ```{python}
 #| label: fig-crecida-mapa
@@ -1244,10 +1247,10 @@ VENTANAS_5 = [("16–30 nov", "11-16", "11-30"), ("1–8 dic", "12-01", "12-08")
               ("16–18 dic", "12-16", "12-18"), (f"19–{ULTIMA.day} dic", "12-19", f"12-{ULTIMA.day}")]
 
 
-def en_ventanas(i) -> np.ndarray:
+def en_ventanas(i, ventanas=VENTANAS_5) -> np.ndarray:
     """Luz del distrito i respecto de la esperada (log) en cada ventana, y su margen del 90 %."""
     filas = []
-    for _, a, b in VENTANAS_5:
+    for _, a, b in ventanas:
         q = (ANIO == 2026) & (DIA >= dia(f"2026-{a}")) & (DIA <= dia(f"2026-{b}")) & PROPIA[:, i]
         w = 1 / R[q, i]
         filas.append(((X[q, i] - ESPERADO[DIA[q], i]) @ w / w.sum(), Z90 * np.sqrt(EXCESO[i] / w.sum())) if q.any() else (np.nan, np.nan))
@@ -1414,6 +1417,281 @@ for d in ORDEN:
 tabla(pd.DataFrame(filas).sort_values("PIB perdido", ascending=False), enteros=("Familias afectadas",))
 ```
 
+# Mapas interactivos {#sec-mapas}
+
+Los dos mapas de esta sección juntan el suelo inundado, la luz de cada período y su diferencia con la luz esperada. Son cuatro períodos, dos de ellos más largos que las ventanas de la @fig-inundados para que las nubes dejen menos huecos:
+
+- **16 de noviembre al 8 de diciembre:** antes del temporal.
+- **9 al 15 de diciembre:** el apagón que dejó el temporal.
+- **16 al 18 de diciembre:** la crecida, con la mayor parte de la luz ya repuesta.
+- **19 al 29 de diciembre:** la crecida desde entonces. Las imágenes de la luz llegan hasta el `{python} fecha(ULTIMA)`.
+
+Cada período marca como inundado el suelo que lo estuvo al menos un día. Las casillas muestran u ocultan cada capa. Al marcar "Agregar", los píxeles se reemplazan por un valor para cada distrito o barrio, y el suelo inundado, si se muestra junto con la luz, pasa a ser un círculo de superficie proporcional a sus km². Debajo de cada mapa están los mismos datos en una tabla.
+
+```{python}
+#| label: mapas-periodos
+#| code-summary: "Inundación y luz de cada distrito por período"
+import sys
+
+from IPython.display import HTML, display
+
+sys.path.insert(0, "mapas")
+from mapa_clima import codigo_cambio, codigo_luz, geometria, html_mapa, html_pixeles, puntos_interiores, redondo  # noqa: E402
+
+with np.load(CLIMA / "inundacion_periodos.npz") as g_:
+    PERIODOS_MAPA = [(pd.Timestamp(a), pd.Timestamp(b)) for _, a, b in g_["periodos"]]    # primer y último día de cada uno
+    CLAVES_MAPA = [k for k, *_ in g_["periodos"]]
+    AGUA_P = np.stack([g_[k] for k in CLAVES_MAPA])                         # código de cada celda [período, fila, columna]
+    ALTO = np.unpackbits(g_["sin_valor"], count=FINO.size).reshape(FINO.shape) > 0    # terreno alto: nunca evaluado
+INUNDADO, OCULTO = np.isin(AGUA_P, (2, 3)), (AGUA_P == 255) & ~ALTO       # OCULTO: sin valor en todo el período, casi siempre por las nubes
+HASTA = [max(a, min(b, ULTIMA)) for a, b in PERIODOS_MAPA]                # último día de cada período con imágenes de la luz
+# Lo que se espera en cada período respecto de la luz normal (log): la época del año y el desvío previo del distrito
+ESPERADO_P = np.stack([(EPOCA[2026] + ESPERADO)[dia(a):dia(h) + 1].mean(0) for (a, _), h in zip(PERIODOS_MAPA, HASTA)])
+
+
+def agua_por_unidad(grilla, n, veces=1, f0=0, c0=0) -> dict:
+    """Superficie inundada y vista de cada unidad (distrito o barrio) en cada período. `grilla` da la unidad de cada
+    celda (1 a n; 0 = ninguna), con celdas `veces` más finas que las del mapa de inundación desde su celda (f0, c0)."""
+    filas, cols = grilla.shape[0] // veces, grilla.shape[1] // veces
+    lat = EXTENT[3] - (f0 * veces + np.arange(grilla.shape[0]) + 0.5) / (2 * RES * veces)
+    celda = (111.195 / (2 * RES * veces)) ** 2 * np.cos(np.deg2rad(lat))[:, None]
+    peso = np.broadcast_to(celda, grilla.shape)
+
+    def km2(mascara):
+        m = mascara[f0:f0 + filas, c0:c0 + cols].repeat(veces, 0).repeat(veces, 1) & (grilla > 0)
+        return np.bincount(grilla[m] - 1, peso[m], n)
+
+    total = km2(np.ones(FINO.shape, dtype=bool))
+    bajo = total - km2(ALTO)                                              # terreno que el mapa evalúa
+    inundado = np.stack([km2(m) for m in INUNDADO])
+    visto = np.where(bajo >= 0.05 * total, 100 * (1 - np.stack([km2(m) for m in OCULTO]) / np.maximum(bajo, 1e-9)), np.nan)
+    return {"km2": inundado, "pct": 100 * inundado / total, "visto": visto, "bajo": bajo, "total": total}
+
+
+# Por distrito: la luz es la misma cuenta de la figura de los distritos inundados
+AGUA_DIS = agua_por_unidad(FINO, N)
+FECHAS_P = [("", f"{a:%m-%d}", f"{b:%m-%d}") for a, b in PERIODOS_MAPA]
+E_DIS, M_DIS = np.stack([en_ventanas(i, FECHAS_P) for i in range(N)]).transpose(2, 1, 0)
+PIB_DIS = np.array([[cambio_ventana(i, a, h) if np.exp(E_DIS[k, i]) * M_DIS[k, i] <= 0.25 else np.nan for i in range(N)]
+                    for k, ((a, _), h) in enumerate(zip(PERIODOS_MAPA, HASTA))])
+```
+
+```{python}
+#| label: mapas-pixeles
+#| code-summary: "Los píxeles de los dos mapas"
+def cambio_pixeles(k) -> tuple[np.ndarray, np.ndarray]:
+    """Período k, por píxel iluminado: cambio de la luz respecto de la esperada (log), promediado con sus vecinos, y su
+    margen del 90 %, que depende de cuánta luz tiene normalmente."""
+    r = razon_pixeles(f"periodo_{CLAVES_MAPA[k]}", np.s_[:, :])[FILA, COLUMNA]
+    clase = np.clip(np.digitize(PX_LUZ, p["clases"]) - 1, 0, None)
+    return np.log(np.maximum(1 + r / 100, 0.01)) - ESPERADO_P[k, PX_DIS], p["margen"][k, clase]
+
+
+HAY_LUZ = np.array([f"periodo_{k}" in p for k in CLAVES_MAPA])               # períodos con imágenes nocturnas
+NADA = np.full(len(PX_LUZ), np.nan)
+CAMBIO_PX = [cambio_pixeles(k) if HAY_LUZ[k] else (NADA, NADA) for k in range(len(PERIODOS_MAPA))]
+LUZ_PX = [PX_LUZ * p[f"periodo_{c}"] if h else NADA for c, h in zip(CLAVES_MAPA, HAY_LUZ)]
+bloques = np.pad(OCULTO, ((0, 0), (0, 0), (0, -FINO.shape[1] % 4)))       # suelo no visto, en bloques de 4 x 4 celdas
+bloques = bloques.reshape(len(PERIODOS_MAPA), FINO.shape[0] // 4, 4, -1, 4).mean((2, 4)) >= 0.5
+display(HTML(html_pixeles(
+    "pixeles-clima", ids.shape, FILA, COLUMNA, PX_LUZ, np.stack([codigo_luz(x) for x in LUZ_PX]),
+    np.stack([codigo_cambio(e, m, PX_LUZ >= p["clases"][0]) for e, m in CAMBIO_PX]), INUNDADO, bloques, (AGUA_P == 1).any(0))))
+```
+
+En gris va lo que no supera el margen de error. En un píxel suelto el ruido es mayor que en un distrito entero: la caída tiene que pasar del `{python} num(100 * (1 - np.exp(-p["margen"][HAY_LUZ].min())), 0)` % en las zonas más iluminadas y del `{python} num(100 * (1 - np.exp(-p["margen"][HAY_LUZ].max())), 0)` % en las más tenues. Los píxeles con menos de `{python} p["clases"][0]` nW·cm⁻²·sr⁻¹ no se evalúan.
+
+## Paraguay, por distrito
+
+El suelo inundado a la vista pasó de `{python} num(AGUA_DIS["km2"][0].sum(), 0)` km² entre el 16 de noviembre y el 8 de diciembre a `{python} num(AGUA_DIS["km2"][-1].sum(), 0)` entre el 19 y el 29 (@fig-mapa-pais). Puede haber más, porque las nubes tapan parte del terreno: entre el 16 y el 18 de diciembre, más de un tercio.
+
+En el primer período la luz ya venía baja: el distrito mediano tenía el `{python} num(100 * np.exp(np.nanmedian(E_DIS[0])), 0)` % de la esperada. Es la baja lenta de noviembre que muestra la @fig-pib-diario, y está dentro del margen de error del país.
+
+```{python}
+#| label: fig-mapa-pais
+#| fig-cap: "Suelo inundado, luz nocturna y diferencia con la luz esperada en Paraguay, por período y por distrito. Mapa interactivo; elaboración propia con datos de NASA."
+def rango(a, b, corto=False) -> str:
+    """'9–15 de diciembre' o '9–15 dic'; si cambia el mes, '16 de noviembre al 8 de diciembre' o '16 nov–8 dic'."""
+    mes_a, mes_b = (f" {MESES[t.month - 1][:3]}" if corto else f" de {MESES[t.month - 1]}" for t in (a, b))
+    return f"{a.day}–{b.day}{mes_b}" if mes_a == mes_b else f"{a.day}{mes_a}{'–' if corto else ' al '}{b.day}{mes_b}"
+
+
+def cambio_por_unidad(e, m, agua, normal, contexto) -> dict:
+    """Valores de cada unidad en cada período, para el mapa. `e` y `m`: cambio de la luz (log) y su margen; `normal`: luz
+    media de la unidad en noches comunes; `contexto`: distrito de cada unidad."""
+    v = 100 * np.exp(e)
+    return {"luz": redondo(v), "margen": redondo(v * m), "firme": redondo(np.abs(e) > m), "km2": redondo(agua["km2"], 2),
+            "pct": redondo(agua["pct"], 1), "visto": redondo(agua["visto"]),
+            "nivel": redondo(normal * np.exp(e + ESPERADO_P[:, contexto]), 4)}
+
+
+def periodos_mapa(vista_luz, agua, donde) -> list[dict]:
+    """Nombre de cada período y qué parte de la luz y del terreno se vio."""
+    salida = []
+    for k, (a, b) in enumerate(PERIODOS_MAPA):
+        corto, faltan = rango(a, b, True), HAY_LUZ[k] and ULTIMA < b         # faltan: noches que NASA no publicó todavía
+        suelo = f"el {num(np.nansum(agua['visto'][k] * agua['bajo']) / agua['bajo'][np.isfinite(agua['visto'][k])].sum(), 0)} % del terreno que se puede inundar"
+        imagenes = f" (imágenes hasta el {fecha(ULTIMA)})" if faltan else ""
+        visto = (f"se vio el {num(vista_luz[k], 0)} % de la luz {donde}{imagenes} y {suelo}" if HAY_LUZ[k] else
+                 f"todavía no hay imágenes de la luz (la última es del {fecha(ULTIMA)}). Se vio {suelo}")
+        ciudad = " En las ciudades falta más: hasta el 16 de diciembre, el mapa de NASA deja sin valor gran parte del suelo urbano, también en días despejados."
+        momento = "antes del temporal" if b < pd.Timestamp(T9) else "apagón tras el temporal" if a == pd.Timestamp(T9) else "crecida"
+        momento += f"; luz hasta el {ULTIMA.day}" if faltan else "" if HAY_LUZ[k] else "; solo inundación"
+        salida.append({"nombre": f"{corto} ({momento})", "corto": corto, "luz": bool(HAY_LUZ[k]),
+                       "hasta": ULTIMA.day if faltan else None,
+                       "nota": f"{rango(a, b)}: {visto}. Suelo inundado a la vista: {num(agua['km2'][k].sum(), 0)} km²."
+                               + (ciudad if b < pd.Timestamp(T17) else "")})
+    return salida
+
+
+def en_mapa(lon, lat, aspecto) -> list[float]:
+    """Longitud y latitud -> unidades del mapa interactivo."""
+    return [round((lon - EXTENT[0]) * RES, 2), round((EXTENT[3] - lat) * RES * aspecto, 2)]
+
+
+# Rótulos: las ciudades de la figura estática y otras dos, y al acercarse las demás, donde cada distrito tiene más luz
+CIUDADES_PAIS = {n_: (x, y) for n_, (x, y, _) in LUGARES.items()} | {"Ciudad del Este": (-54.62, -25.51), "Encarnación": (-55.87, -27.33)}
+brillante = ndimage.maximum_position(ndimage.uniform_filter(en_grilla(PX_LUZ), 5), ids, np.arange(1, N + 1))
+rotulos = [[*en_mapa(x, y, ASPECTO), n_, "ciudad", 0, 99, 0] for n_, (x, y) in CIUDADES_PAIS.items()]
+rotulos += [[brillante[i][1] + 0.5, round((brillante[i][0] + 0.5) * ASPECTO, 2), NOMBRE[i], "ciudad", 2, 99, 0]
+            for i in np.argsort(-PX_NORMAL) if NOMBRE[i] not in CIUDADES_PAIS]
+normal_dis = PX_NORMAL / np.bincount(ids.ravel(), minlength=N + 1)[1:]      # luz media de todo el distrito
+centros = puntos_interiores(FINO, N, INUNDADO.any(0)) / 2 * [ASPECTO, 1]        # el círculo de cada distrito, sobre su agua
+vista_pais = [100 * PX_LUZ[np.isfinite(x)].sum() / PX_LUZ.sum() for x in LUZ_PX]
+display(HTML(html_mapa("mapa-pais", {
+    "titulo": "Mapa interactivo de Paraguay: luz nocturna, suelo inundado y diferencia con la luz esperada, por período",
+    "pixeles": "pixeles-clima", "unidad": ["distrito", "distritos"], "padre": "Departamento", "aspecto": ASPECTO,
+    "marco": [0, 0, ids.shape[1], round(ids.shape[0] * ASPECTO, 1)], "zoom_max": 45, "km_por_unidad": 111.32 / RES / ASPECTO,
+    "inicial": {"periodo": CLAVES_MAPA.index("dic16_18"), "agua": True, "luz": False, "cambio": True, "agregar": True},
+    "periodos": periodos_mapa(vista_pais, AGUA_DIS, "del país"),
+    "nombres": NOMBRE.tolist(), "padres": ["Capital" if d == "PY00" else DEPS[d] for d in DEP],
+    "grupos": [["Capital" if d == "PY00" else DEPS[d], sorted(np.nonzero(DEP == d)[0].tolist(), key=lambda i: NOMBRE[i])] for d in DEPS.index],
+    "geometria": geometria(DATA / "geo" / "distritos_paraguay.topojson", "distritos", DEP.tolist(), (c0, r0), ASPECTO),
+    "valores": cambio_por_unidad(E_DIS, M_DIS, AGUA_DIS, normal_dis, np.arange(N)) | {"pib": redondo(PIB_DIS, 1)},
+    "nivel_normal": redondo(normal_dis, 4), "niveles": [0.01, 100], "niveles_marcas": [0.01, 0.1, 1, 10, 100], "luz_marcas": [0.5, 5, 50],
+    "km2_max": float(AGUA_DIS["km2"].max()), "km2_leyenda": [10, 100, 1000],
+    "ayuda": "El PIB sale del modelo diario, que reparte los cambios entre las noches vistas, y usa la elasticidad de 0,3.",
+    "centros": redondo(centros[:, ::-1], 2), "rotulos": rotulos})))
+```
+
+## Gran Asunción, por barrio
+
+```{python}
+#| label: mapas-barrios
+#| code-summary: "Luz e inundación de cada barrio"
+b_ = np.load(LUCES / "luces_diarias_barrios.npz")
+topo_b = json.loads((DATA / "geo" / "barrios_gran_asuncion.topojson").read_text())
+BARRIOS = pd.DataFrame([g["properties"] for g in topo_b["objects"]["barrios"]["geometries"]])
+assert (BARRIOS["bar_ine"] == b_["pcode"]).all()
+NB = len(BARRIOS)
+B_DIS = BARRIOS["dis_ine"].map({c: i for i, c in enumerate(dist["pcode_ine"])}).to_numpy()      # distrito de cada barrio
+B_FECHA, B_ANIO = pd.to_datetime(b_["fecha"]), pd.to_datetime(b_["fecha"]).year.to_numpy()
+B_DIA = np.array([dia(d) for d in B_FECHA])
+noche = pd.MultiIndex.from_arrays([FECHA, SAT]).get_indexer(pd.MultiIndex.from_arrays([B_FECHA, b_["satelite"]]))
+B_VISTO = b_["esperada"] / b_["total"]
+B_X = np.where((b_["vista"] > 0) & (b_["esperada"] > 0), np.log(b_["vista"] / b_["esperada"]), np.nan) - ESTACION[noche][:, B_DIS]
+B_USAR = (B_VISTO >= MIN_VISTO) & np.isfinite(B_X)
+COMUN_NOCHES = 0.3        # parte del error de una noche que se repite en las noches vecinas
+
+
+def nivel_previo(anio, t) -> np.ndarray:
+    """El desvío que se espera de cada distrito desde el día t de un año sin eventos, según los días anteriores."""
+    return previo(suavizar(*(x[:t] for x in UNIDAS[anio]), np.full(t, Q0 ** 2))[0], t)
+
+
+def ventana_barrios(anio, a, b, esperado, noches=None):
+    """Cambio de la luz de cada barrio respecto de la esperada (log) entre dos días, y su margen del 90 %."""
+    q = (B_ANIO == anio) & (B_DIA >= a) & (B_DIA <= b)
+    w = np.where(B_USAR[q], 1 / f_error(B_VISTO[q]), 0) * (1 if noches is None else noches[q])
+    n = w.sum(0)
+    e = np.where(n > 0, (np.nan_to_num(B_X[q]) * w).sum(0) / np.where(n > 0, n, 1) - esperado[B_DIS], np.nan)
+    return e, Z90 * B_SIGMA * np.sqrt(COMUN_NOCHES + (1 - COMUN_NOCHES) / np.where(n > 0, n, np.nan))
+
+
+# Error de una noche en cada barrio: lo que se apartó de lo esperado en noviembre y diciembre de 2024 y 2025
+desvios = []
+for a in (2024, 2025):
+    t = dia(f"{a}-11-16")
+    q = (B_ANIO == a) & (B_DIA >= t)
+    desvios.append(np.where(B_USAR[q] & (B_VISTO[q] >= 0.5), (B_X[q] - nivel_previo(a, t)[B_DIS]) ** 2 / f_error(B_VISTO[q]), np.nan))
+B_SIGMA = np.sqrt(np.nanmean(np.vstack(desvios), 0))
+E_BAR, M_BAR = np.stack([ventana_barrios(2026, dia(a), dia(b), ESPERADO[dia(b)]) for a, b in PERIODOS_MAPA]).transpose(1, 0, 2)
+
+# Comprobación: en las mismas fechas y noches de 2024 y 2025, qué parte de los barrios supera el margen por azar
+vistas = {(d, s): u for d, s, u, a in zip(B_DIA, b_["satelite"], B_USAR, B_ANIO) if a == 2026}
+IGUALES = np.stack([vistas.get((d, s), np.zeros(NB, dtype=bool)) for d, s in zip(B_DIA, b_["satelite"])])
+azar = [ventana_barrios(a, dia(i), dia(f_), nivel_previo(a, dia(i)), IGUALES) for a in (2024, 2025) for i, f_ in PERIODOS_MAPA]
+POR_AZAR = np.mean(np.concatenate([(np.abs(e) > m)[np.isfinite(e)] for e, m in azar]))
+
+g_ = np.load(DATA / "geo" / "barrios_gran_asuncion.npz")
+B_IDS = g_["ids"]                                                         # barrio de cada celda de 1,5 segundos
+B_F0, B_C0 = int(g_["r0"]) // 5 - 2 * r0, int(g_["c0"]) // 5 - 2 * c0     # su primera celda en el mapa de inundación
+AGUA_BAR = agua_por_unidad(B_IDS, NB, 5, B_F0, B_C0)
+# Parte del suelo bajo de Asunción y Central que el mapa de inundación evaluó entre el 9 y el 15: la ciudad y lo que no tiene luz
+luz_fina = en_grilla(PX_LUZ).repeat(2, 0).repeat(2, 1)
+EVALUADO = [100 * (AGUA_P[CLAVES_MAPA.index("dic09_15")] != 255)[np.r_[False, METRO][FINO] & ~ALTO & m].mean()
+            for m in (luz_fina > 10, luz_fina == 0)]
+
+
+def barrio(nombre, distrito, periodo) -> str:
+    """Luz de un barrio en un período de los mapas, en % de la esperada, con su margen: '49 ± 11'."""
+    k, i = CLAVES_MAPA.index(periodo), BARRIOS.index[(BARRIOS["barrio"] == nombre) & (BARRIOS["distrito"] == distrito)][0]
+    return mas_menos(100 * np.exp(E_BAR[k, i]) * np.array([1, M_BAR[k, i]]))
+```
+
+La @fig-mapa-barrios llega hasta los barrios del censo de 2022. No hay un PIB por barrio, así que muestra solo la luz y el agua.
+
+- **Después del temporal, lo más oscuro fue el borde sur.** Entre el 9 y el 15 de diciembre algunos barrios de Villeta, Lambaré y Villa Elisa tenían un décimo de su luz esperada, o menos: Virgen de Lourdes, en Villeta (`{python} barrio("Virgen de Lourdes", "Villeta", "dic09_15")` %), Santa Rosa I, en Lambaré (`{python} barrio("Santa Rosa I", "Lambaré", "dic09_15")` %), y Rosedal, en Villa Elisa (`{python} barrio("Rosedal", "Villa Elisa", "dic09_15")` %).
+- **Con la crecida, lo más oscuro fueron los bañados.** Entre el 16 y el 18 los seis barrios de Asunción que más luz habían perdido eran Banco San Miguel (`{python} barrio("Banco San Miguel", "Asunción", "dic16_18")` % de la esperada), Tablada Nueva (`{python} barrio("Tablada Nueva", "Asunción", "dic16_18")` %), Santa Ana (`{python} barrio("Santa Ana", "Asunción", "dic16_18")` %), Bañado Cara Cara (`{python} barrio("Bañado Cara Cara", "Asunción", "dic16_18")` %), Jukyty (`{python} barrio("Jukyty", "Asunción", "dic16_18")` %) y San Cayetano (`{python} barrio("San Cayetano", "Asunción", "dic16_18")` %). El barrio mediano de la capital tenía el `{python} num(100 * np.exp(np.nanmedian(E_BAR[CLAVES_MAPA.index("dic16_18"), DEP[B_DIS] == "PY00"])), 0)` %.
+- **No toda mancha oscura es agua.** En Posta Ybycua, en Capiatá, la luz de esos días bajó al `{python} barrio("Posta Ybycua", "Capiatá", "dic16_18")` %, pero casi todo fue en la noche del 17. Parece un corte de electricidad.
+- **El mapa de NASA no ve toda el agua de la ciudad.** En San Cayetano no marca nada entre el 16 y el 18 de diciembre, cuando el 80 % de las familias de esa zona [ya estaba evacuado](https://www.lanacion.com.py/politica/2026/12/16/seccionales-coloradas-acompanan-los-operativos-de-rescate-a-familias-del-banado-sur/), según la seccional colorada que ayudaba en los traslados. En Bañado Cara Cara casi no marca nada en ningún período, y el 22 de diciembre parte de sus pobladores [estaba en un refugio](https://www.ultimahora.com/el-nino-acorrala-a-damnificados-refugios-en-asuncion-cerca-de-hundirse-por-crecida-del-rio). Según [NASA](https://forum.earthdata.nasa.gov/viewtopic.php?t=7707), en las ciudades en general no se detectan las calles inundadas, porque pesa más la señal de los techos secos. Además, hasta el 16 de diciembre el mapa deja sin valor gran parte del suelo urbano, también en días despejados: entre el 9 y el 15 evaluó el `{python} num(EVALUADO[0], 0)` % del suelo más iluminado de Asunción y Central y el `{python} num(EVALUADO[1], 0)` % del que no tiene luz. En los barrios bajos, la caída de la luz dice más que ese mapa.
+- **Desde el 19 casi no hay datos de la luz.** Hasta el `{python} fecha(ULTIMA)`, la última noche con imágenes, las nubes dejaron ver el `{python} num(100 * (b_["total"][B_ANIO == 2026].mean(0) * np.isfinite(E_BAR[-1])).sum() / b_["total"][B_ANIO == 2026].mean(0).sum(), 0)` %.
+
+Un barrio chico cabe en uno o dos píxeles y comparte luz con sus vecinos, así que el mapa sirve para ubicar zonas, no para comparar un barrio con el de al lado. El margen de cada barrio sale de sus noches de noviembre y diciembre de 2024 y 2025. En las mismas fechas de esos años lo supera por azar el `{python} num(100 * POR_AZAR, 0)` % de los barrios, lo esperable con un margen del 90 %. Ese error suele ser común a muchos barrios: una noche con nubes finas los oscurece a todos a la vez.
+
+```{python}
+#| label: fig-mapa-barrios
+#| fig-cap: "Suelo inundado, luz nocturna y diferencia con la luz esperada en Gran Asunción, por período y por barrio. Mapa interactivo; elaboración propia con datos de NASA y límites de barrios del INE (censo de 2022), publicados por [OCHA](https://data.humdata.org/dataset/cod-ab-pry)."
+ASPECTO_B = 1 / np.cos(np.deg2rad(25.4))
+NOMBRE_BARRIO = BARRIOS["barrio"].to_numpy()
+B_NORMAL = b_["total"][B_ANIO == 2026].mean(0)                            # luz normal de cada barrio
+normal_bar = B_NORMAL / AGUA_BAR["total"]                                 # y su media por km²
+en_marco = [*en_mapa(GRAN_ASUNCION[0], GRAN_ASUNCION[3], ASPECTO_B), *en_mapa(GRAN_ASUNCION[1], GRAN_ASUNCION[2], ASPECTO_B)]
+
+
+def a_unidades(fc) -> np.ndarray:
+    """(fila, columna) de la grilla de 1,5 segundos -> (x, y) del mapa."""
+    return np.column_stack([(fc[:, 1] / 5 + B_C0) / 2, (fc[:, 0] / 5 + B_F0) / 2 * ASPECTO_B])
+
+
+interior_b = puntos_interiores(B_IDS, NB)
+agua_b = INUNDADO.any(0)[B_F0:B_F0 + B_IDS.shape[0] // 5, B_C0:B_C0 + B_IDS.shape[1] // 5].repeat(5, 0).repeat(5, 1)
+anchos = np.array([(s[1].stop - s[1].start) / 10 for s in ndimage.find_objects(B_IDS)])
+# Nombres de los distritos, en el medio de su parte visible al abrir el mapa, y al acercarse los de los barrios
+x_b, y_b = (np.arange(0, B_IDS.shape[1], 4) / 5 + B_C0) / 2, (np.arange(0, B_IDS.shape[0], 4) / 5 + B_F0) / 2 * ASPECTO_B
+visible_b = (y_b < en_marco[3])[:, None] & (x_b < en_marco[2])
+rot_dis = a_unidades(puntos_interiores(np.where(visible_b, np.r_[0, B_DIS + 1][B_IDS[::4, ::4]], 0), N) * 4)
+rotulos_b = [[*np.round(rot_dis[i], 2).tolist(), NOMBRE[i], "grupo", 0, 2.6, 0] for i in np.argsort(-PX_NORMAL) if np.isfinite(rot_dis[i, 0])]
+xy_b = a_unidades(interior_b)
+rotulos_b += [[*np.round(xy_b[i], 2).tolist(), NOMBRE_BARRIO[i], "barrio", 2.2, 99, round(float(anchos[i]), 2)]
+              for i in np.argsort(-B_NORMAL)]
+vista_b = [100 * B_NORMAL[np.isfinite(e)].sum() / B_NORMAL.sum() for e in E_BAR]
+distritos_b = sorted(set(B_DIS), key=lambda i: (DEP[i] != "PY00", DEP[i], NOMBRE[i]))
+display(HTML(html_mapa("mapa-barrios", {
+    "titulo": "Mapa interactivo de Gran Asunción: luz nocturna, suelo inundado y diferencia con la luz esperada, por período y barrio",
+    "pixeles": "pixeles-clima", "unidad": ["barrio", "barrios"], "padre": "Distrito", "aspecto": ASPECTO_B,
+    "marco": en_marco, "zoom_max": 12, "km_por_unidad": 111.32 / RES / ASPECTO_B,
+    "inicial": {"periodo": CLAVES_MAPA.index("dic16_18"), "agua": True, "luz": False, "cambio": True, "agregar": True},
+    "periodos": periodos_mapa(vista_b, AGUA_BAR, "de la zona"),
+    "nombres": NOMBRE_BARRIO.tolist(), "padres": [NOMBRE[i] for i in B_DIS],
+    "grupos": [[NOMBRE[d], sorted(np.nonzero(B_DIS == d)[0].tolist(), key=lambda i: NOMBRE_BARRIO[i])] for d in distritos_b],
+    "geometria": geometria(DATA / "geo" / "barrios_gran_asuncion.topojson", "barrios", B_DIS.tolist(), (c0, r0), ASPECTO_B),
+    "valores": cambio_por_unidad(E_BAR, M_BAR, AGUA_BAR, normal_bar, B_DIS), "contexto": redondo((100 * np.exp(E_DIS))[:, B_DIS]),
+    "nivel_normal": redondo(normal_bar, 3), "niveles": [0.5, 200], "niveles_marcas": [0.5, 5, 50], "luz_marcas": [0.5, 5, 50],
+    "ayuda": "El mapa de inundación no distingue bien el agua entre las casas.",
+    "km2_max": float(AGUA_BAR["km2"].max()), "km2_leyenda": [1, 5, 20],
+    "centros": redondo(a_unidades(puntos_interiores(B_IDS, NB, agua_b)), 2), "rotulos": rotulos_b})))
+```
+
 # Comprobaciones
 
 ## Cortes conocidos
@@ -1464,7 +1742,7 @@ tabla(sens, digits=0)
 - **La serie termina el `{python} fecha(ULTIMA)`.** El río siguió subiendo después, así que el costo de la crecida está incompleto.
 - **Hubo pocas noches despejadas.** Entre el 9 y el 16 de diciembre solo se vio una parte del país el 10, el 13, el 14 y el 16. Lo que pasó en los demás días sale del modelo.
 - **La luz normal ya tiene algo de crecida en el sur.** Se mide entre octubre y noviembre, cuando el Paraná estaba alto y había familias evacuadas en Ayolas y Ñeembucú. Ahí la pérdida puede estar subestimada.
-- **El mapa de inundación está incompleto.** Empieza el 17 de diciembre y no evalúa el terreno alto ni lo que tapan las nubes: en Asunción falta casi la mitad de la superficie.
+- **El mapa de inundación está incompleto.** No evalúa el terreno alto ni lo que tapan las nubes: en Asunción falta casi la mitad de la superficie. Tampoco distingue bien el agua entre las casas, y en algunos bañados de donde ya se había evacuado a las familias no marca nada (@sec-mapas). Fuera de los mapas interactivos, este documento lo usa desde el 17 de diciembre.
 - **Los distritos chicos tienen mucho ruido.** Un cambio que no supera su margen no debe leerse como un cambio en la economía del distrito. Aun así, con 263 distritos, unos pocos superan el margen por azar en cada fecha.
 
 # Cómo actualizar
@@ -1472,8 +1750,8 @@ tabla(sens, digits=0)
 NASA publica cada noche con algunos días de demora. Para agregar las que falten, desde la carpeta del proyecto y con el token de NASA Earthdata que usa `preparar_luces.py`:
 
 1. `python 0_data/luces/preparar_luces_diarias.py` descarga solo las noches nuevas.
-2. `python 0_data/clima/preparar_niveles_rio.py` actualiza el nivel del río. El mapa de inundación va del 17 al 29 de diciembre; para sumar días hay que ampliar `VENTANAS` en `0_data/clima/preparar_inundacion.py` y volver a ejecutarlo.
-3. `python 0_data/luces/preparar_luces_eventos.py` rehace los archivos que lee este documento.
+2. `python 0_data/clima/preparar_niveles_rio.py` actualiza el nivel del río. El mapa de inundación llega hasta el 29 de diciembre; para sumar días hay que ampliar `VENTANAS` y, para los mapas interactivos, `PERIODOS` en `0_data/clima/preparar_inundacion.py`, y volver a ejecutarlo.
+3. `python 0_data/luces/preparar_luces_eventos.py` rehace los archivos que lee este documento. Va después del anterior, porque usa sus períodos.
 4. Volver a generar este documento.
 
 Las cifras, las figuras y las tablas se recalculan solas. Las frases que las interpretan, sobre todo las de la crecida, hay que releerlas. El cálculo va de septiembre a diciembre: para seguir la crecida en enero hay que ampliar las fechas en los programas y en este documento.

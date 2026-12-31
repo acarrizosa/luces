@@ -1,6 +1,7 @@
 """From the daily images to districts and events, for clima_luces.qmd (step 2 of 2).
 
-Run it after preparar_luces_diarias.py. It reads every extracted night of the three seasons (September to
+Run it after preparar_luces_diarias.py, and after preparar_barrios.py (0_data/geo) and preparar_inundacion.py
+(0_data/clima), which are only run again to change the neighborhoods or the flood maps. It reads every extracted night of the three seasons (September to
 December of 2024, 2025 and 2026, NOAA-20 and NOAA-21) and
 
 1. keeps the clear pixels whose cloud mask is of high quality. The rest are discarded even on clear nights:
@@ -24,8 +25,13 @@ Output, next to this script:
   pixels) and `total` (normal light of all the pixels). light seen / normal = vista / esperada, and the share
   of the district that was seen = esperada / total. Any group of districts or zones is the ratio of the sums.
   `luna_altura` and `luna_fase` are the Moon's altitude (degrees) and lit fraction at the time of the pass;
-- luces_eventos_pixeles.npz: for each lit pixel, its normal light, how much of it was under water, and for
-  each window of VENTANAS the light seen as a share of normal.
+- luces_eventos_pixeles.npz: for each lit pixel, its normal light, how much of it was under water, and the light
+  seen as a share of normal in each window of VENTANAS (`dia_...`) and in each period of the flood maps
+  (`periodo_...`, those of inundacion_periodos.npz). `margen` [period, class of CLASES] is the 90 % margin of the
+  change of a pixel averaged with its neighbours (3 x 3), as a difference of logarithms;
+- luces_diarias_barrios.npz: `vista`, `esperada` and `total` as above, by neighborhood of Gran Asunción and for the
+  nights of November and December. A pixel shared by several neighborhoods counts in each one for its share of the
+  pixel. `pixeles` is how many lit pixels each one adds up to: the smallest have less than one.
 
 Usage:  python preparar_luces_eventos.py
 """
@@ -34,6 +40,7 @@ from concurrent.futures import ProcessPoolExecutor
 from datetime import date, datetime, timedelta
 
 import numpy as np
+from scipy import ndimage
 
 from preparar_luces import AQUI, RES
 from preparar_luces_diarias import DIARIAS, PRODUCTOS, SIN_DATO, pixeles
@@ -59,6 +66,7 @@ VENTANAS = {f"dia_{d}": (d, d) for d in (date(2026, 10, 7), date(2026, 10, 8), d
                                          date(2026, 12, 13), date(2026, 12, 16), date(2026, 12, 17), date(2026, 12, 18))}
 VENTANAS["dia_2026-12-19_22"] = (date(2026, 12, 19), date(2026, 12, 22))
 VENTANAS["dia_2026-12-23_31"] = (date(2026, 12, 23), date(2026, 12, 31))
+CLASES = (2, 3, 5, 10, 20, 50)      # normal light from which each margin of error by pixel applies
 PX = pixeles()
 DIS = PX["dis"].astype(int) - 1
 ZONAS = 3            # 0 dry, 1 flooded on 17-22 December, 2 flooded only on 23-29 December
@@ -85,6 +93,60 @@ def zonas() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         agua = np.isin(z[mapa], (2, 3))
         cuartos.append(sum(agua[2 * PX["ii"] + a, 2 * PX["jj"] + b].astype(np.uint8) for a in (0, 1) for b in (0, 1)))
     return cuartos[0], cuartos[1], np.where(cuartos[0] > 0, 1, np.where(cuartos[1] > 0, 2, 0))
+
+
+def periodos() -> dict:
+    """First and last day of each period of the flood maps by period."""
+    with np.load(AQUI.parent / "clima" / "inundacion_periodos.npz") as z:
+        return {k: (date.fromisoformat(a), date.fromisoformat(b)) for k, a, b in z["periodos"]}
+
+
+def en_barrios() -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
+    """Lit pixels of the neighborhoods of Gran Asunción: pixel, neighborhood (from 0) and share of the pixel inside it,
+    and the number of neighborhoods."""
+    z = np.load(AQUI.parent / "geo" / "barrios_gran_asuncion.npz")
+    ids, n = z["ids"], len(z["pcode"])
+    k = 10                                              # cells of the fine grid per pixel side
+    f0, c0 = int(z["r0"]) // k - PX["r0"], int(z["c0"]) // k - PX["c0"]
+    filas, cols = ids.shape[0] // k, ids.shape[1] // k
+    px = np.nonzero((PX["ii"] >= f0) & (PX["ii"] < f0 + filas) & (PX["jj"] >= c0) & (PX["jj"] < c0 + cols))[0]
+    celdas = ids.reshape(filas, k, cols, k).swapaxes(1, 2)[PX["ii"][px] - f0, PX["jj"][px] - c0].reshape(len(px), -1)
+    par, veces = np.unique(np.repeat(np.arange(len(px)), k * k) * (n + 1) + celdas.ravel(), return_counts=True)
+    quien, barrio = par // (n + 1), par % (n + 1)
+    return px[quien[barrio > 0]], barrio[barrio > 0] - 1, veces[barrio > 0] / k ** 2, n
+
+
+def con_vecinos(r: np.ndarray, normal: np.ndarray) -> np.ndarray:
+    """Ratio of each lit pixel averaged with its neighbours (3 x 3), weighted by their normal light."""
+    ok, sumas = np.isfinite(r) & (normal > 0), []
+    for v in (np.nan_to_num(r) * normal, normal):
+        g = np.zeros(PX["forma"], dtype=np.float32)
+        g[PX["ii"], PX["jj"]] = np.where(ok, v, 0)
+        sumas.append(ndimage.convolve(g, np.ones((3, 3)), mode="constant")[PX["ii"], PX["jj"]])
+    return np.where(ok & (sumas[1] > 0), sumas[0] / np.where(sumas[1] > 0, sumas[1], 1), np.nan)
+
+
+def margen_pixeles(x, N, visto, dias, sat, dep, normal, a: date, b: date) -> list[float]:
+    """90 % margin of the change of a pixel in the period [a, b] of 2026, by class of normal light: what nine of every
+    ten pixels do not exceed, against their department, when the same nights of the calendar (and those one and two
+    weeks before and after) are taken from 2024 and 2025, with the clouds of 2026."""
+    noche = {(s, d): k for k, (s, d) in enumerate(zip(sat, dias))}
+    reales, cambios = np.nonzero((dias >= a) & (dias <= b))[0], []
+    for anio in (2024, 2025):
+        for salto in (-14, -7, 0, 7, 14):
+            pares = [(noche.get((sat[k], dias[k].replace(year=anio) + timedelta(salto))), k) for k in reales]
+            num, den = np.zeros(len(normal)), np.zeros(len(normal))
+            for j, k in pares:
+                if j is not None:
+                    v = visto[j] & visto[k]
+                    num += np.where(v, x[j], 0)
+                    den += np.where(v, N[j], 0)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                r = con_vecinos(num / den, normal) / (np.bincount(dep, num) / np.bincount(dep, den))[dep]
+                cambios.append(np.abs(np.log(np.maximum(r, 0.02))))
+    cambios, tope = np.stack(cambios), (*CLASES[1:], np.inf)
+    return [np.nanpercentile(cambios[:, (normal >= c) & (normal < d)], 90) if len(reales) else np.nan
+            for c, d in zip(CLASES, tope)]
 
 
 def luna(t: datetime, lat=-25.3, lon=-57.6) -> tuple[float, float]:
@@ -209,11 +271,24 @@ def main():
 
     # event maps by pixel: light seen as a share of normal
     mapas = {}
-    for nombre, (a, b) in VENTANAS.items():
+    for nombre, (a, b) in (VENTANAS | {f"periodo_{k}": v for k, v in periodos().items()}).items():
         q = (dias >= a) & (dias <= b)
         if q.any():
             with np.errstate(divide="ignore", invalid="ignore"):
                 mapas[nombre] = (np.nansum(x[q], 0) / np.where(visto[q], N[q], 0).sum(0)).astype(np.float16)
+
+    normal_26 = np.nanmean(normal[:, 2], axis=0).astype(np.float32)
+    dep_px = np.unique(z["dep_pcode"], return_inverse=True)[1][DIS]
+    margen = [margen_pixeles(x, N, visto, dias, sat, dep_px, np.nan_to_num(normal_26), *v) for v in periodos().values()]
+
+    # by night and neighborhood of Gran Asunción
+    px, barrio, parte, nb = en_barrios()
+    q = np.array([d.month >= 11 for d in dias])
+    por_barrio = {k: suma(v[q][:, px] * area[px] * parte, barrio, nb).astype(np.float32)
+                  for k, v in {"vista": x, "esperada": np.where(visto, N, 0), "total": N}.items()}
+    np.savez_compressed(AQUI / "luces_diarias_barrios.npz", fecha=np.array([str(d) for d in dias[q]]),
+                        satelite=np.array(list(PRODUCTOS.values()))[sat[q]], pixeles=np.bincount(barrio, parte, nb).round(2),
+                        pcode=np.load(AQUI.parent / "geo" / "barrios_gran_asuncion.npz")["pcode"], **por_barrio)
 
     archivos = [str(a) for _, f in rutas for a in np.load(f)["archivos"]]
     np.savez_compressed(AQUI / "luces_diarias_distritos.npz", fecha=np.array([str(d) for d in dias]),
@@ -224,9 +299,9 @@ def main():
                         archivos=np.array(archivos))
     np.savez_compressed(AQUI / "luces_eventos_pixeles.npz", fila=PX["ii"].astype(np.uint16),
                         columna=PX["jj"].astype(np.uint16), distrito=PX["dis"].astype(np.uint16),
-                        normal=np.nanmean(normal[:, 2], axis=0).astype(np.float32),
-                        agua_17_22=c17, agua_23_29=c23, **mapas)
-    for f in ("luces_diarias_distritos.npz", "luces_eventos_pixeles.npz"):
+                        normal=normal_26, agua_17_22=c17, agua_23_29=c23, clases=np.array(CLASES),
+                        margen=np.array(margen, dtype=np.float32), **mapas)
+    for f in ("luces_diarias_distritos.npz", "luces_eventos_pixeles.npz", "luces_diarias_barrios.npz"):
         print(f"saved {f}: {(AQUI / f).stat().st_size / 1e6:.1f} MB")
     print(f"{time.time() - t0:.0f} s")
 
