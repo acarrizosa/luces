@@ -123,6 +123,10 @@
     const [uno, varios] = datos.unidad, asp = datos.aspecto, [mx0, my0, mx1, my1] = datos.marco;
     const W = mx1 - mx0, H = my1 - my0;                              // the first view, in map units
     const e = Object.assign({}, datos.inicial);                      // what is shown: periodo, agua, luz, cambio, agregar
+    // The web article (data-dano) shows the light lost, as economic damage: 100 - light. It leaves the layer of light out
+    const enDano = raiz.hasAttribute("data-dano"), DANO = "Daño económico (reducción de luces)";
+    const conMenos = v => v < 0 ? conSigno(v) : num(v);
+    if (enDano) e.luz = false;
     let px = null, crecida = null, z = { k: 1, x: 0, y: 0 }, actual = -1, elegido = -1, arrastre = null, pedido = 0, tween = 0;
 
     // ---- Controls
@@ -145,8 +149,8 @@
       c.addEventListener("change", () => { e[clave] = c.checked; actualizar(); });
     }
     casilla(capas, "agua", "Suelo inundado");
-    casilla(capas, "luz", "Luz");
-    casilla(capas, "cambio", "Diferencia con la luz esperada");
+    if (!enDano) casilla(capas, "luz", "Luz");
+    casilla(capas, "cambio", enDano ? DANO : "Diferencia con la luz esperada");
     casilla(crear("div", { "class": "clima-capas clima-agregar" }, barra), "agregar", "Agregar por " + uno);
 
     const leyenda = crear("div", { "class": "clima-leyenda" }, raiz);
@@ -156,7 +160,7 @@
     marco.style.aspectRatio = W + " / " + H;
     marco.style.maxWidth = "calc(88vh * " + (W / H).toFixed(4) + ")";
     const lienzo = crear("canvas", { "class": "clima-pix", "aria-hidden": "true" }, marco), ctx = lienzo.getContext("2d");
-    const dibujo = svg("svg", { viewBox: "0 0 " + W + " " + H, "class": "clima-svg", role: "img", "aria-label": datos.titulo }, marco);
+    const dibujo = svg("svg", { viewBox: "0 0 " + W + " " + H, "class": "clima-svg", role: "img", "aria-label": enDano ? datos.titulo.replace("luz nocturna, suelo inundado y diferencia con la luz esperada", "daño económico (reducción de luces) y suelo inundado") : datos.titulo }, marco);
     const vista = svg("g", null, dibujo), capaUnidades = svg("g", null, vista);
     const nombresLienzo = crear("canvas", { "class": "clima-nombres", "aria-hidden": "true" }, marco), ctxN = nombresLienzo.getContext("2d");
     const cajaZoom = crear("div", { "class": "clima-zoom", role: "group", "aria-label": "Zoom" }, marco);
@@ -492,22 +496,25 @@
       vaciar(tip);
       crear("div", { "class": "tip-titulo" }, tip, nombres[i]);
       crear("div", { "class": "tip-sub" }, tip, padres[i] + " · " + conLuz(per));
-      if (luz != null) linea("Luz:", num(luz) + " ± " + num(D.margen[p][i]) + " %", " de la esperada");
+      if (luz != null && enDano) linea("Reducción de luces:", conMenos(100 - luz) + " ± " + num(D.margen[p][i]) + " %",
+        !D.firme[p][i] ? " (dentro del margen de error)" : luz > 100 ? " (más luz que la esperada)" : "");
+      else if (luz != null) linea("Luz:", num(luz) + " ± " + num(D.margen[p][i]) + " %", " de la esperada");
       else linea("Luz:", null, per.luz ? "no se vio, por las nubes" : "sin imágenes todavía");
       if (D.pib && D.pib[p][i] != null) linea("PIB:", conSigno(D.pib[p][i], 1) + " %", " respecto del esperado");
-      if (datos.contexto && datos.contexto[p][i] != null) linea("Todo el distrito:", num(datos.contexto[p][i]) + " %", " de su luz esperada");
+      if (enDano && datos.contexto && datos.contexto[p][i] != null) linea("Todo el distrito:", conMenos(100 - datos.contexto[p][i]) + " %", " de reducción");
+      else if (datos.contexto && datos.contexto[p][i] != null) linea("Todo el distrito:", num(datos.contexto[p][i]) + " %", " de su luz esperada");
       const visto = D.visto[p][i];
       if (visto == null) linea("Suelo inundado:", null, "terreno alto, el mapa no lo evalúa");
       else if (visto < 1) linea("Suelo inundado:", null, "no se vio");
       else linea("Suelo inundado:", km2(D.km2[p][i]), (D.km2[p][i] ? " (" + num(D.pct[p][i], D.pct[p][i] < 10 ? 1 : 0) + " % del " + uno + ")" : "") +
         (visto < 95 ? "; se vio el " + num(visto) + " % del terreno" : ""));
       const t = crear("table", { "class": "tip-tabla" }, tip), cab = crear("tr", null, crear("thead", null, t));
-      ["Período", "Luz (%)", "Inundado"].forEach(c => crear("th", { scope: "col" }, cab, c));
+      ["Período", enDano ? "Reducción (%)" : "Luz (%)", "Inundado"].forEach(c => crear("th", { scope: "col" }, cab, c));
       const cuerpo = crear("tbody", null, t);
       datos.periodos.forEach((q, k) => {
         const tr = crear("tr", k === p ? { "class": "tip-actual" } : null, cuerpo), v = D.luz[k][i], s = D.visto[k][i], agua = D.km2[k][i];
         crear("th", { scope: "row" }, tr, q.corto);
-        crear("td", null, tr, v == null ? "–" : num(v));
+        crear("td", null, tr, v == null ? "–" : enDano ? conMenos(100 - v) : num(v));
         crear("td", null, tr, s == null || s < (agua ? 1 : MIN_VISTO) ? "–" : km2(agua));   // no zero if little ground was seen
       });
     }
@@ -654,8 +661,9 @@
         muestra(c, hayLuz ? "Luz no vista (nubes)" : "Sin imágenes todavía", e.agregar ? rayas : SIN_DATO);
       }
       if (e.cambio) {
-        const c = caja("Diferencia con la luz esperada, %" + (e.luz ? "\n(más brillo: más luz normal)" : ""));
-        barraColor(c, gradiente(RAMPA_CAMBIO), [-100, -50, 0, 50, 100].map(v => [(v + 100) / 200, conSigno(v)]));
+        const c = caja(enDano ? DANO + ", %\n(negativo: más luz que la esperada)" : "Diferencia con la luz esperada, %" + (e.luz ? "\n(más brillo: más luz normal)" : ""));
+        barraColor(c, gradiente(enDano ? RAMPA_CAMBIO.slice().reverse() : RAMPA_CAMBIO),
+          [-100, -50, 0, 50, 100].map(v => [(v + 100) / 200, enDano ? conMenos(v) : conSigno(v)]));
         muestra(c, "Dentro del margen de error", NEUTRO);
         muestra(c, hayLuz ? "Luz no vista (nubes)" : "Sin imágenes todavía", e.agregar ? rayas : SIN_DATO);
       }
@@ -667,7 +675,7 @@
     const cajaTabla = crear("div", { "class": "clima-tabla-scroll" }, detalle);
     const mayus = s => s[0].toUpperCase() + s.slice(1);
     const columnas = [[mayus(uno), i => nombres[i]], [datos.padre, i => padres[i]],
-      ["Luz, % de la esperada", (i, p) => D.luz[p][i], v => num(v)], ["± (puntos)", (i, p) => D.margen[p][i], v => num(v)]];
+      enDano ? [DANO + ", %", (i, p) => D.luz[p][i] == null ? null : 100 - D.luz[p][i], conMenos] : ["Luz, % de la esperada", (i, p) => D.luz[p][i], v => num(v)], ["± (puntos)", (i, p) => D.margen[p][i], v => num(v)]];
     if (D.pib) columnas.push(["PIB, % respecto del esperado", (i, p) => D.pib[p][i], v => conSigno(v, 1)]);
     columnas.push(["Suelo inundado, km²", (i, p) => D.visto[p][i] ? D.km2[p][i] : null, v => num(v, 2)],
       ["% del " + uno, (i, p) => D.visto[p][i] ? D.pct[p][i] : null, v => num(v, 1)], ["Terreno visto, %", (i, p) => D.visto[p][i], v => num(v)]);
@@ -681,7 +689,7 @@
       columnas.forEach(([titulo], c) => {
         const th = crear("th", { scope: "col", "aria-sort": orden[0] === c ? (orden[1] > 0 ? "ascending" : "descending") : "none" }, cab);
         const b = crear("button", { type: "button", title: "Ordenar por esta columna" }, th, titulo + (orden[0] === c ? (orden[1] > 0 ? " ▲" : " ▼") : ""));
-        b.addEventListener("click", () => { orden = [c, orden[0] === c ? -orden[1] : c < 2 || c === 2 ? 1 : -1]; escribirTabla(); cajaTabla.querySelectorAll("th button")[c].focus(); });
+        b.addEventListener("click", () => { orden = [c, orden[0] === c ? -orden[1] : c < 2 || c === 2 && !enDano ? 1 : -1]; escribirTabla(); cajaTabla.querySelectorAll("th button")[c].focus(); });
       });
       const valor = columnas[orden[0]][1], filas = nombres.map((_, i) => i);
       filas.sort((a, b) => {
